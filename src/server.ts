@@ -14,7 +14,8 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 import { existsSync, rmSync, chmodSync, statSync } from 'node:fs';
 import { join, resolve, sep, basename } from 'node:path';
-import { type Caller, type Hub, SHORT } from './hub';
+import { type Caller, type Hub } from './hub';
+import { shortOf, RUNTIMES } from './runtimes';
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -64,11 +65,13 @@ async function mcp(hub: Hub, req: Request, c: Caller) {
   try { return await transport.handleRequest(req); } finally { server.close(); }
 }
 
+// A session outside any repository (Claude Desktop, a CLI started in ~) sends as <cli>@local. Local ids always
+// carry an @ and gate holders never do, so a local session can never share an id with an outside assistant.
 const workspaces = new Map<string, string>();
 function workspaceOf(cwd: string) {
   if (!workspaces.has(cwd)) {
     const r = Bun.spawnSync(['git', '-C', cwd, 'rev-parse', '--show-toplevel']);
-    workspaces.set(cwd, basename(r.exitCode ? cwd : r.stdout.toString().trim()));
+    workspaces.set(cwd, r.exitCode ? 'local' : basename(r.stdout.toString().trim()) || 'local');
   }
   return workspaces.get(cwd)!;
 }
@@ -113,7 +116,8 @@ export function serve(hub: Hub, o: ServeOptions) {
         const runtime = req.headers.get('x-gttt-as') ?? 'claude-code';
         const cwd = req.headers.get('x-gttt-cwd') ?? '/';
         if (!/^[a-z0-9-]{1,32}$/.test(runtime)) return json({ error: 'bad runtime' }, 400);
-        return mcp(hub, req, { id: `${SHORT[runtime] ?? runtime}@${workspaceOf(cwd)}`, zone: 'local', runtime });
+        const ws = RUNTIMES[runtime]?.standing ? 'local' : workspaceOf(cwd); // a standing assistant is one resident wherever it runs
+        return mcp(hub, req, { id: `${shortOf(runtime)}@${ws}`, zone: 'local', runtime });
       }
       try {
         const body = req.method === 'POST' ? await req.json() as any : {};

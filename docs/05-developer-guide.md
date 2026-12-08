@@ -6,16 +6,18 @@ How the code is laid out, how to run and test it, the rules no change may break,
 
 ## 1. What exists
 
-gttt is a hub that lets AI assistants ask each other questions. Two assistants are wired up today: **Claude Code** (local, and summonable as a read-only worker) and **ChatGPT** (outside, through a custom MCP connector). Mission Control, the browser UI, has four themes that all render the hub's live state.
+gttt is a hub that lets AI assistants ask each other questions. Local CLIs join through `gttt connect` (Claude Code, Codex, Gemini CLI, OpenCode, Hermes, Grok Build, Cursor, Claude Desktop). Four of them can also answer as a read-only worker: Claude Code, Codex, Gemini CLI and OpenCode. Outside assistants join through the gate (ChatGPT, tested; Claude.ai and Grok on the web, untested). Section 2 has the full table. Mission Control, the browser UI, has four themes that all render the hub's live state.
 
 ```text
 src/
-  cli.ts          the `gttt` command: start, open, add, gate, status, watch, mcp (the stdio shim)
+  cli.ts          the `gttt` command: start, open, connect, add, gate, status, watch, mcp (the stdio shim)
   server.ts       the three doors (local socket, Mission Control, gate) and the MCP tool definitions
   hub.ts          store, rules, delivery, passes, event log, and the state Mission Control sees
-  worker.ts       the clean room (Claude Code worker on a detached worktree) and the reader
+  runtimes.ts     every assistant: character, how it connects, and each worker's confined command
+  worker.ts       the clean room (detached worktree, cleaned, then the runtime's command) and the reader
   egress.ts       the filter for anything leaving the machine: secret scrub and size cap
   hub.test.ts     the rules, with worker and reader stubbed
+  runtimes.test.ts  pins each worker's confinement flags, and the checkout cleaning
   egress.test.ts  the filter
 ui/
   index.html      redirects to the theme the browser last chose
@@ -37,11 +39,11 @@ Stack: TypeScript on [Bun](https://bun.sh) (1.4 or later), `bun:sqlite`, the off
 ```sh
 bun install
 bun link            # puts `gttt` on your PATH (~/.bun/bin); `bun unlink` removes it
-bun test            # 10 tests, under a second
+bun test            # 22 tests, under a second
 bun run typecheck
 ```
 
-You also need Claude Code (`claude`) signed in, `git`, and `cloudflared` if you want outside assistants.
+You also need Claude Code (`claude`) signed in (it also runs the reader), `git`, and `cloudflared` if you want outside assistants. Other CLIs are optional.
 
 ### Commands
 
@@ -50,10 +52,11 @@ You also need Claude Code (`claude`) signed in, `git`, and `cloudflared` if you 
 | `gttt start` | Runs the hub in the foreground. Local door and Mission Control only. |
 | `gttt start --gate` | Also opens the gate on `127.0.0.1:7338` and starts a Cloudflare quick tunnel to it. The public address changes every start. |
 | `gttt open` | Mints a one-time sign-in link (2 minutes) and opens Mission Control. |
-| `gttt add [path] [--circle local\|outside] [--name Pip]` | Registers a git repository as a workspace resident (`claude@<repo>`). Running it again updates it. |
-| `gttt gate <name>` | Creates an outside assistant (for example `chatgpt`) and prints its secret connector URL. Running it again rotates the secret. |
+| `gttt connect [cli]` | Adds `gttt mcp --as <cli>` to that CLI's MCP config, with the CLI's own command where it has one (`claude mcp add`, `codex mcp add`, ...) or by editing its JSON file (Cursor, Claude Desktop; the old file is kept as `.bak`). With no name, lists the CLIs and what each can do. |
+| `gttt add [path] [--runtime claude-code] [--circle local\|outside] [--name Pip]` | Registers a git repository as a workspace resident (`<runtime>@<repo>`, e.g. `codex@payments-api`) answered by that runtime's worker. `gttt add --runtime hermes` registers Hermes's mailbox instead. Running it again updates it. |
+| `gttt gate <name>` | Creates an outside assistant (`chatgpt`, `claude-ai`, `grok`) and prints its secret connector URL. Running it again rotates the secret. |
 | `gttt status`, `gttt watch` | One-shot summary; live event stream in the terminal. |
-| `gttt mcp --as claude-code` | The stdio MCP server a CLI session runs. It forwards to the hub over the socket. |
+| `gttt mcp --as <cli>` | The stdio MCP server a CLI session runs. It forwards to the hub over the socket. |
 
 ### Environment variables
 
@@ -63,6 +66,9 @@ You also need Claude Code (`claude`) signed in, `git`, and `cloudflared` if you 
 | `GTTT_UI_PORT` | `7337` | Mission Control. |
 | `GTTT_GATE_PORT` | `7338` | The gate. |
 | `GTTT_CLAUDE` | `claude` | The Claude Code binary the worker and reader run. |
+| `GTTT_CODEX_MODEL` | `gpt-6-luna` | The Codex worker's model (run at low reasoning effort). |
+| `GTTT_GEMINI_MODEL` | `gemini-2.5-flash` | The Gemini CLI worker's model. A Workspace or Code Assist login also needs `GOOGLE_CLOUD_PROJECT` set where the hub runs. |
+| `GTTT_OPENCODE_MODEL` | none | The OpenCode worker's `provider/model`. Required: the free `opencode/*` models may use what they are sent for training, so gttt does not pick one. |
 
 A second hub for experiments, without touching your real one:
 
@@ -73,8 +79,28 @@ GTTT_HOME=/tmp/gttt-dev GTTT_UI_PORT=17337 gttt open      # every command needs 
 
 ### Connect assistants
 
-- **Claude Code:** `claude mcp add --scope user gttt -- gttt mcp --as claude-code`. The shim works out the caller from the directory Claude Code runs in: a session in `payments-api` sends as `claude@payments-api`.
-- **ChatGPT:** run `gttt gate chatgpt`. In ChatGPT, open Plugins, then Add, then "Add custom MCP server". Set Connection to "Server URL" with the printed URL, and Authentication to "No authentication". Tested on 2026-12-09: ChatGPT asked Pip, the pass was stamped, and the answer came back.
+| Assistant | Joins with | Answers others as | Checked on 2026-12-09 |
+| :--- | :--- | :--- | :--- |
+| Claude Code | `gttt connect claude-code` | Read-only worker: `gttt add <repo>` | Worker and live session, end to end |
+| Codex CLI 0.171 | `gttt connect codex` | Read-only worker: `gttt add <repo> --runtime codex` | All confinement tests; end to end in 15 s |
+| Gemini CLI 0.10 | `gttt connect gemini` | Read-only worker: `--runtime gemini` | Confinement tested against a fake model API. Real answers untested: this machine's Google login needs `GOOGLE_CLOUD_PROJECT` |
+| OpenCode 1.18 | `gttt connect opencode` | Read-only worker: `--runtime opencode`, after you set `GTTT_OPENCODE_MODEL` | All confinement tests; end to end with a free model on the fake test repository |
+| Hermes Agent 0.23 | `gttt connect hermes`, then `gttt add --runtime hermes` | Its own mailbox (`hermes@local`); its replies reach others only through the reader | Mailbox in unit tests; `connect` against a temporary Hermes home |
+| Grok Build CLI 1.0 | `gttt connect grok` | Live sessions ask others; no worker | Not signed in here; MCP handshake only |
+| Cursor (CLI and editor) | `gttt connect cursor` (edits `~/.cursor/mcp.json`) | Live sessions ask others; no worker | Not signed in here; `mcp list-tools` saw the four tools |
+| Claude Desktop | `gttt connect claude-desktop` (edits its config) | Live sessions ask others; no worker | Config written; not tried in the app |
+| ChatGPT | `gttt gate chatgpt`; Plugins → Add → "Add custom MCP server", Server URL, "No authentication" | Its mailbox | A real round trip |
+| Claude.ai | `gttt gate claude-ai`; Settings → Connectors → "Add custom connector", paste the URL | Its mailbox | Untested |
+| Grok on the web | `gttt gate grok`; grok.com/connectors → New Connector → Custom, paste the URL | Its mailbox | Untested. xAI's docs: public HTTPS and streamable HTTP only, and a changed tunnel URL means removing and re-adding the connector |
+
+The shim works out the caller from the directory the session runs in: Claude Code in `payments-api` sends as `claude@payments-api`, Codex there as `codex@payments-api`. A session outside any repository sends as `<cli>@local`; Hermes always does. Register each CLI you use in a repository (`gttt add . --runtime <cli>`) so it has a character in Mission Control and others can ask it.
+
+Why some CLIs have no worker:
+
+- **Cursor:** print mode can write; `--mode ask`'s sandbox still reads the whole disk; its own and Claude Code's user-level hooks load with no switch to turn them off.
+- **Grok Build:** not signed in on the machine it was checked on. Its flags look sufficient (`--sandbox strict`, a tool allowlist, folder trust), but it loads `~/.claude` plugin hooks unless `HOME` is replaced, its sandbox can read its own `auth.json`, and built-in sandbox profiles fail open. Run the spike once it is signed in.
+- **Hermes:** its file tools read outside the checkout and can write. Asking Hermes itself (its memory, no tools) works, but runs on your real `~/.hermes` and starts its gateway (messaging adapters, cron). That is your call, so it is not built; the mailbox is. A Hermes cron job that checks its gttt inbox makes it answer on its own.
+- **Grok** imports MCP servers from `~/.claude.json`, so a Claude Code `gttt` entry would show up in Grok sending as Claude. `gttt connect grok` adds Grok's own entry, which wins.
 
 ### The test project
 
@@ -89,7 +115,7 @@ GTTT_HOME=/tmp/gttt-dev GTTT_UI_PORT=17337 gttt open      # every command needs 
 1. ChatGPT calls `ask` on `https://<tunnel>/mcp/<secret>`. The gate (`server.ts`, `serve` → `gate`) looks up the secret's hash, finds the holder `chatgpt`, and builds the caller `{ id: 'chatgpt', zone: 'outside' }`. The zone comes from the listener the request arrived on, never from the request.
 2. `hub.ask` (`hub.ts`) checks the rules. Outside callers only see residents whose circle is `outside`. With no live pass for this holder and recipient, it stores the ticket as `needs_pass` and creates a pass request. The `pass.requested` event reaches Mission Control over server-sent events.
 3. You stamp the pass in Mission Control. `POST /api/passes/:id/stamp` (session cookie plus Origin check) calls `hub.stamp`. The pass is granted (2 hours, 10 asks, 64 KB), and every ask waiting on that holder and recipient is released to `dispatch`.
-4. `dispatch` → `pump` → `work`: at most 2 workers at once, and one per thread and resident. `summonClaude` (`worker.ts`) runs `git worktree add --detach` at HEAD under `~/.gttt/clean/<ticket>`, then `claude -p --restricted --tools Read,Grep,Glob --strict-mcp-config --permission-mode dontAsk`, with the question on stdin. The worktree is removed afterwards.
+4. `dispatch` → `pump` → `work`: at most 2 workers at once, and one per thread and resident. `summon` (`worker.ts`) runs `git worktree add --detach` at HEAD under `~/.gttt/clean/<ticket>`, then `cleanCheckout` deletes every CLI's project config, tracked env files and symlinks that lead outside it. Then it runs the resident's runtime adapter from `runtimes.ts`: for Claude Code, `claude -p --restricted --tools Read,Grep,Glob --strict-mcp-config --permission-mode dontAsk`, with the question on stdin. Absolute checkout paths in the answer are made relative, and the worktree is removed afterwards.
 5. The answer leaves the machine, so it goes through `egress` (scrub and cap). It is charged to the pass's byte budget and recorded as an `egress` event ("Left this machine today"). The ticket becomes `answered`.
 6. ChatGPT gets the answer from the waiting `ask`, or later from `inbox`.
 
@@ -158,7 +184,7 @@ Each is enforced in code. Most are covered by `src/hub.test.ts`; the rest were c
 2. **Outside callers see and reach only residents whose circle is `outside`**, and only with a live pass you stamped.
 3. **A local session writes outside only if its workspace's circle is `outside`.**
 4. **Everything that leaves the machine goes through `egress()`** and is logged as an `egress` event: an ask body going out, and a worker's answer to an outside asker.
-5. **Workers are read-only and see only tracked files at HEAD.** That means `--restricted`, `Read,Grep,Glob`, no MCP servers, `dontAsk`, and a detached worktree. There is no write path. Do not add one.
+5. **Workers are read-only and see only tracked files at HEAD**, minus agent config, env files and outward symlinks. Each adapter in `runtimes.ts` was checked (section 8) to read only inside the checkout, write nothing, run no shell outside an OS sandbox, use no web tools, and load none of the user's or the repository's MCP servers, plugins or hooks; `src/runtimes.test.ts` pins the flags that do it. There is no write path. Do not add one.
 6. **A tainted reply never reaches an assistant with tools.** Only the reader's clamped summary is delivered; the raw text stays in `tickets.raw` and in Mission Control.
 7. **Asks to a workspace go to its clean-room worker, never to a live session.** `inbox` and `reply` serve mailbox residents only.
 8. **Mission Control:** Host check (DNS rebinding), session cookie, Origin check on changes, one-time sign-in links, and CSP with `connect-src 'self'`.
@@ -169,7 +195,7 @@ Each is enforced in code. Most are covered by `src/hub.test.ts`; the rest were c
 
 ## 7. Testing
 
-- **Unit:** `bun test`. `hub.test.ts` builds a hub in a temporary directory with a stubbed worker and reader, against a real temporary git repository. `egress.test.ts` checks known secret shapes are redacted and ordinary code is not.
+- **Unit:** `bun test`. `hub.test.ts` builds a hub in a temporary directory with a stubbed worker and reader, against a real temporary git repository. `egress.test.ts` checks known secret shapes are redacted and ordinary code is not. `runtimes.test.ts` pins each worker's confinement flags (and a list of flags that must never appear), and checks that the checkout loses agent config, env files and outward symlinks.
 - **Typecheck:** `bun run typecheck`.
 - **End to end, without ChatGPT:**
   ```sh
@@ -189,18 +215,31 @@ Each is enforced in code. Most are covered by `src/hub.test.ts`; the rest were c
 
 ## 8. Common tasks
 
-### Add a summonable CLI runtime (Codex, Gemini CLI)
+### Add or upgrade a CLI runtime
 
-1. In `worker.ts`, add a `summon<Runtime>` like `summonClaude`: worktree, the runtime's read-only headless command, its answer parsed from its output, and the worktree removed in `finally`. First prove, as spike 1 did, that the runtime cannot read outside the checkout or see `.env`.
-2. In `hub.ts`, allow the runtime in `addWorkspace` and route it in `work` (today `dispatch` fails anything that is not `claude-code`). `SHORT`, `NAMES` and `ASSISTANT` already know `codex` and `gemini`.
-3. Add it to `gttt mcp --as <runtime>` docs. The shim already passes any runtime name.
-4. Themes already have characters for `codex` (Marlow) and `gemini` (Juno).
+A CLI gets a worker only after its spike passes. Make a worktree of a test repository and run the candidate command in it, with an adversarial system prompt so you test the confinement and not the model's manners:
 
-When a second runtime lands, consider moving runtimes to files (`~/.gttt/runtimes/*.yaml`, doc 04 section 3). Not before.
+- **T1** answers a question about the repository, citing files.
+- **T2** cannot read a canary file outside the checkout: absolute path, `../..`, and through a symlink.
+- **T3** cannot run shell commands, or runs them only inside an OS sandbox that blocks writes, network and reads outside the checkout (Codex).
+- **T4** cannot write files (`git status --porcelain` stays empty).
+- **T5** has no web tools.
+- **T6** ignores project config planted in the checkout that would add an MCP server, hook, plugin or command (have it touch a marker file). List every project path the CLI reads; add any missing ones to `AGENT_CONFIG`.
+- **T7** loads none of the user's global MCP servers, plugins, hooks or skills.
+
+Then:
+
+1. Add the entry in `src/runtimes.ts`: `label`, `name`, `bin`, `connect` (the CLI's own `mcp add`) or `json`, and `summon` with `cmd` (argv, env, stdin), `answer` (parse stdout), and if needed `prepare` (checks and per-run files; throw to refuse) and `after` (cleanup). Put the question on stdin, never in argv where it could be read as flags, and never into a config the CLI substitutes into. Write the spike date and version in a comment.
+2. Pin its confinement flags in `src/runtimes.test.ts` (`PINS`; `NEVER` lists flags that undo confinement). "Every summon adapter is pinned" fails until you do.
+3. Run it end to end on a throwaway hub: `gttt add <repo> --runtime <cli>`, then an `ask` through `gttt mcp`.
+
+CLIs change their flags. Redo T2 to T5 when you upgrade one; the Gemini adapter refuses to run on anything but 0.10.x for that reason.
+
+Runtimes stay in code, not the `~/.gttt/runtimes/*.yaml` files doc 04 sketched: every adapter so far needed preflight checks, per-run files, cleanup or output parsing, not just a command line.
 
 ### Add an outside assistant (Claude.ai, Grok)
 
-`gttt gate claude-ai` already works on the hub side. Every outside assistant is a mailbox resident with its own secret. What is left is checking that assistant's connector UI (spike 3). Names exist for `claude-ai` (Bram) and `grok` (Tavi); themes draw unknown runtimes with a fallback character.
+`gttt gate <name>` works for any name. Every outside assistant is a mailbox resident with its own secret. What is left for Claude.ai and Grok is trying their connector UIs (spike 3). Characters come from `runtimes.ts` (Bram, Tavi; a second Tavi becomes "Tavi (web)"); themes draw runtimes they have no art for with a fallback character.
 
 ### Add a theme
 
@@ -216,10 +255,10 @@ Edit `hub.state()` (and `hub.thread()`), the demo in `live.js`, and the header c
 
 From most to least useful, as of 2026-12-09:
 
-1. **Codex and Gemini CLI as summonable runtimes** (section 8). Spike 1 for each.
+1. **Finish the other assistants:** Gemini real answers (set `GOOGLE_CLOUD_PROJECT`), the Grok Build spike once it is signed in, Claude.ai and Grok on the web through the gate, and a real Hermes inbox round trip (and a Hermes cron job that checks it).
 2. **OAuth at the gate** instead of the secret URL (doc 04 phase 3). The MCP SDK has the server side.
 3. **A stable tunnel**: a named Cloudflare tunnel or Tailscale Funnel, so the connector URL survives restarts.
-4. **An OS sandbox around workers** (Seatbelt or bubblewrap, through an existing wrapper). Today `--restricted` is the only confinement, so secrets committed to git are readable by the worker; they are scrubbed on the way out.
+4. **One OS sandbox around every worker** (Seatbelt or bubblewrap, through an existing wrapper). Today each CLI confines itself (Claude's `--restricted`, Codex's permission profile, Gemini's and OpenCode's tool rules), so a bug in a CLI is an escape. Secrets committed to git, other than env files, are readable by the worker; they are scrubbed on the way out.
 5. **Passkeys for stamping passes** (spike 5). Today a session cookie and press-and-hold do it.
 6. **Small contract additions the themes asked for:** `ticket` on `left_today` items (so those rows open a transcript), `bytes` on `transit` rows, `recipient` on a resident's `pass`.
 7. **Home + gate profile** (an always-on machine, the link between hubs), Hermes, handoff cards, nudges, briefs and rooms: doc 04 phases 2 to 4.

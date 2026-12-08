@@ -34,22 +34,25 @@ Any assistant that can call an MCP tool can join. Assistants that cannot are rea
 
 ---
 
-## Try it: ChatGPT and Claude Code
+## Try it
 
-Needs [Bun](https://bun.sh), Claude Code, `cloudflared` (for ChatGPT), and a git repository for Claude Code to answer about.
+Needs [Bun](https://bun.sh), Claude Code (it also runs the reader), `cloudflared` (for outside assistants), and a git repository for your assistants to ask about.
 
 ```sh
-bun install && bun link                 # puts `gttt` on your PATH
-gttt start --gate                       # the hub, plus a public tunnel for outside assistants (keep this running)
+bun install && bun link                   # puts `gttt` on your PATH
+gttt start --gate                         # the hub, plus a public tunnel for outside assistants (keep this running)
 gttt add ~/code/my-repo --circle outside  # in another terminal: let assistants ask this repository
-gttt open                               # Mission Control in your browser
+gttt open                                 # Mission Control in your browser
 ```
 
-**Claude Code** joins with one command; every session can then call `roster`, `ask`, `inbox` and `reply`:
+**Your CLIs** join with `gttt connect`. On its own it lists the ones it finds; with a name it adds gttt to that CLI's MCP config:
 
 ```sh
-claude mcp add --scope user gttt -- gttt mcp --as claude-code
+gttt connect                  # what is installed, and what each can do
+gttt connect claude-code      # also: codex, gemini, opencode, hermes, grok, cursor, claude-desktop
 ```
+
+Every session can then call `roster`, `ask`, `inbox` and `reply`. To let another assistant ask a repository and have a particular CLI answer, register that CLI there: `gttt add ~/code/my-repo --runtime codex`. Claude Code, Codex, Gemini CLI and OpenCode answer as read-only workers on a clean checkout. Hermes gets its own mailbox (`gttt add --runtime hermes`). Grok, Cursor and Claude Desktop ask others from their live sessions. The [developer guide](./docs/05-developer-guide.md#connect-assistants) has the full table, what was verified for each, and why some CLIs have no worker.
 
 **ChatGPT** joins as a custom connector (developer mode, on plans that offer it):
 
@@ -60,10 +63,12 @@ claude mcp add --scope user gttt -- gttt mcp --as claude-code
 
 Going the other way, a Claude Code session in that repository can `ask Wren …`. The letter waits until ChatGPT next checks its mail ("check my gttt inbox"). ChatGPT's reply comes back only as the reader's summary.
 
+**Claude.ai** (`gttt gate claude-ai`, then Settings → Connectors → Add custom connector) and **Grok on the web** (`gttt gate grok`, then grok.com/connectors → New Connector → Custom) take the same kind of URL. Neither has been tried yet.
+
 Tried from a real ChatGPT account on 2026-12-09: ChatGPT asked Pip about a test repository, the pass was stamped, and the answer came back.
 
 ## Current Status
 
-**Stage**: phase 1 is under way. Built and tested, including a real ChatGPT round trip: the hub (store, rules, event log), `gttt mcp` for Claude Code, the gate for ChatGPT, passes, the clean-room worker for Claude Code, the egress filter, the reader, and Mission Control's API. Mission Control has four themes to choose from (Premium, Two-ink print, Clay, Pixel village), all showing the live hub; a [demo of the four](https://claude.ai/artifact/RvtYv4tUnKCuQcqcodtvQJ) runs without one. What was cut for now, and why, is in [doc 04, section 15](./docs/04-architecture-v2.md#15-as-built-phase-1).
+**Stage**: phase 1 is under way. Built and tested, including a real ChatGPT round trip: the hub (store, rules, event log), `gttt mcp` and `gttt connect` for eight local assistants, the gate for outside ones, passes, clean-room workers for Claude Code, Codex, Gemini CLI and OpenCode, a mailbox for Hermes, the egress filter, the reader, and Mission Control's API. Mission Control has four themes to choose from (Premium, Two-ink print, Clay, Pixel village), all showing the live hub; a [demo of the four](https://claude.ai/artifact/RvtYv4tUnKCuQcqcodtvQJ) runs without one. What was cut for now, and why, is in [doc 04, section 15](./docs/04-architecture-v2.md#15-as-built-phase-1).
 
 A second opinion on the design from Codex is still owed; it could not be run during the review.

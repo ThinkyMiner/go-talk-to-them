@@ -1,10 +1,13 @@
 #!/usr/bin/env bun
 // gttt: one command for the hub, the shim and setup.
 
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
+import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { HOME, createHub } from './hub';
 import { serve } from './server';
+import { RUNTIMES, type Runtime } from './runtimes';
 
 const SOCK = join(HOME, 'hub.sock');
 const UI_PORT = Number(process.env.GTTT_UI_PORT || 7337);
@@ -83,6 +86,61 @@ async function shim() {
   });
 }
 
+// Adds { command, args } as <key>.gttt in a JSON config, keeping everything else; the old file is kept as .bak.
+function connectJson(r: Runtime, file: string, key: string, entry: { command: string; args: string[] }) {
+  const snippet = `"gttt": ${JSON.stringify(entry)}`;
+  let conf: any = {};
+  const had = existsSync(file);
+  if (had) {
+    const text = readFileSync(file, 'utf8');
+    try { conf = text.trim() ? JSON.parse(text) : {}; } catch {
+      die(`${file} is not plain JSON (comments?), so gttt left it alone. Add this inside "${key}" yourself:\n  ${snippet}`);
+    }
+    const obj = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+    if (!obj(conf) || (conf[key] !== undefined && !obj(conf[key]))) die(`${file} is not the shape gttt expects. Add inside "${key}":\n  ${snippet}`);
+    copyFileSync(file, file + '.bak');
+  } else {
+    mkdirSync(dirname(file), { recursive: true });
+  }
+  conf[key] = { ...(conf[key] ?? {}), gttt: entry };
+  writeFileSync(file, JSON.stringify(conf, null, 2) + '\n');
+  console.log(`Added gttt to ${file}${had ? ` (the previous version is ${file}.bak)` : ''}.\nRestart ${r.label}, then ask it to call the gttt roster tool.`);
+}
+
+// Adds the shim to a CLI's MCP config with that CLI's own command, or says where it goes.
+function connect(want?: string) {
+  // Absolute bun and script: apps that start MCP servers without your shell PATH (Claude Desktop) still find both.
+  const gttt = [process.execPath, import.meta.path];
+  const local = Object.entries(RUNTIMES).filter(([, r]) => r.where === 'local');
+  const how = (id: string, r: Runtime) => {
+    const shim = [...gttt, 'mcp', '--as', id];
+    return r.connect ? r.connect(shim).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ') : r.connectHow?.(shim) ?? '';
+  };
+  if (!want) {
+    console.log('Assistants on this machine (gttt connect <name> adds gttt to one):\n');
+    for (const [id, r] of local) {
+      const found = r.bin && (Bun.which(r.bin) || existsSync(r.bin));
+      const role = r.summon ? `answers as a read-only worker (gttt add <repo> --runtime ${id})`
+        : r.standing ? `gets its own mailbox (gttt add --runtime ${id})` : 'asks others from its live sessions';
+      console.log(`  ${id.padEnd(15)} ${(found ? 'installed' : 'not found').padEnd(10)} ${role}`);
+    }
+    console.log('\nOutside assistants (ChatGPT, Claude.ai, Grok on the web) join through the gate: gttt gate <name>');
+    return;
+  }
+  const r = RUNTIMES[want];
+  if (!r || r.where !== 'local') die(`Unknown CLI "${want}". Known: ${local.map(([id]) => id).join(', ')}. Outside assistants use: gttt gate ${want}`);
+  const shim = [...gttt, 'mcp', '--as', want];
+  if (r.json) return connectJson(r, r.json.file.replace(/^~/, homedir()), r.json.key, { command: shim[0]!, args: shim.slice(1) });
+  if (!r.connect) return console.log(`${r.label} has no command for adding MCP servers. ${how(want, r)}`);
+  if (r.bin && !Bun.which(r.bin)) die(`${r.label} (${r.bin}) is not on your PATH.`);
+  console.log(`Running: ${how(want, r)}`);
+  const p = Bun.spawnSync(r.connect([...gttt, 'mcp', '--as', want]), {
+    stdin: r.connectStdin === undefined ? 'inherit' : Buffer.from(r.connectStdin), stdout: 'inherit', stderr: 'inherit',
+  });
+  if (p.exitCode) die(`${r.label} said no (exit ${p.exitCode}). If gttt is already there, that is fine.`);
+  console.log(`Done. Start a new ${r.label} session and ask it to call the gttt roster tool.`);
+}
+
 async function main() {
   switch (cmd) {
     case 'start': return start();
@@ -94,8 +152,9 @@ async function main() {
     }
     case 'add': {
       const r = await ctl('/ctl/add', { path: resolve(positional[0] ?? '.'), circle: flag('--circle'), name: flag('--name'), runtime: flag('--runtime') });
-      return console.log(`${r.name} is ${r.id} (${r.path}), circle ${r.circle}.`);
+      return console.log(`${r.name} is ${r.id}${r.path ? ` (${r.path})` : ', a mailbox its own sessions check'}, circle ${r.circle}.`);
     }
+    case 'connect': return connect(positional[0]);
     case 'gate': {
       const holder = positional[0] ?? 'chatgpt';
       const r = await ctl('/ctl/gate', { holder });
@@ -133,11 +192,13 @@ async function main() {
 
   gttt start [--gate]           run the hub; --gate also opens the door for outside assistants through a tunnel
   gttt open                     open Mission Control in your browser
-  gttt add [path] [--circle local|outside] [--name Pip]
-                                register a git repository so assistants can ask it questions
-  gttt gate <name>              make the connector URL for an outside assistant (chatgpt)
+  gttt connect [cli]            add gttt to a CLI's MCP config (claude-code, codex, gemini, ...); no name lists them
+  gttt add [path] [--runtime claude-code] [--circle local|outside] [--name Pip]
+                                register a git repository so assistants can ask it questions;
+                                --runtime picks which CLI's read-only worker answers
+  gttt gate <name>              make the connector URL for an outside assistant (chatgpt, claude-ai, grok)
   gttt status | watch           what the hub is doing
-  gttt mcp --as claude-code     the MCP server for a CLI session (put this in its MCP config)`);
+  gttt mcp --as <cli>           the MCP server for a CLI session (gttt connect puts this in its config)`);
   }
 }
 

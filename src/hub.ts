@@ -7,21 +7,14 @@ import { mkdirSync, chmodSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
-import { egress } from './egress';
-import { summonClaude, readerSummary, type Summary, type SummonArgs } from './worker';
+import { egress, scrub } from './egress';
+import { summon as summonWorker, readerSummary, type Summary, type SummonArgs } from './worker';
+import { RUNTIMES, shortOf, labelOf as assistantOf, summonable } from './runtimes';
 
 export const HOME = process.env.GTTT_HOME || join(homedir(), '.gttt');
 
 export type Zone = 'local' | 'outside';
 export type Caller = { id: string; zone: Zone; runtime: string };
-
-const NAMES: Record<string, string> = {
-  'claude-code': 'Pip', codex: 'Marlow', gemini: 'Juno', hermes: 'Otis', chatgpt: 'Wren', grok: 'Tavi', 'claude-ai': 'Bram',
-};
-const ASSISTANT: Record<string, string> = {
-  'claude-code': 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', hermes: 'Hermes', chatgpt: 'ChatGPT', grok: 'Grok', 'claude-ai': 'Claude.ai',
-};
-export const SHORT: Record<string, string> = { 'claude-code': 'claude', codex: 'codex', gemini: 'gemini' };
 
 const PASS = { hours: 2, asks: 10, bytes: 64 * 1024, requestMinutes: 15 };
 const CAP = { asksPerDay: 200, bytesOutPerDay: 1024 * 1024, questionChars: 8000, replyChars: 20000, maxWait: 55, workers: 2 };
@@ -86,7 +79,7 @@ export function createHub(o: HubOptions = {}) {
   const db = new Database(join(home, 'gttt.db'));
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
-  const summon = o.summon ?? ((a: SummonArgs) => summonClaude(a));
+  const summon = o.summon ?? summonWorker;
   const read = o.read ?? ((q: string, raw: string) => readerSummary(q, raw, join(home, 'clean', 'reader')));
 
   const listeners = new Set<Listener>();
@@ -106,7 +99,6 @@ export function createHub(o: HubOptions = {}) {
   const allResidents = () => db.query('SELECT * FROM residents ORDER BY created_at').all() as Resident[];
 
   const nameOf = (id: string) => res(id)?.name ?? id;
-  const assistantOf = (runtime: string) => ASSISTANT[runtime] ?? runtime;
   const labelOf = (r: Resident) => (r.workspace ? `${assistantOf(r.runtime)} · ${r.workspace}` : assistantOf(r.runtime));
   const labelOfId = (id: string) => { const r = res(id); return r ? labelOf(r) : id; };
   const placeOf = (z: Zone) => (z === 'outside' ? 'outside' : 'laptop');
@@ -361,7 +353,7 @@ export function createHub(o: HubOptions = {}) {
   function dispatch(t: Ticket) {
     const r = res(t.to_id)!;
     if (r.reach === 'mailbox') return setState(t, 'queued', `waiting for ${r.name} to check its mail`);
-    if (r.runtime !== 'claude-code') return setState(t, 'failed', `No summon adapter for ${assistantOf(r.runtime)} yet.`);
+    if (!RUNTIMES[r.runtime]?.summon) return setState(t, 'failed', `No summon adapter for ${assistantOf(r.runtime)} yet.`);
     setState(t, 'queued', 'worker starting');
     pump();
   }
@@ -388,13 +380,14 @@ export function createHub(o: HubOptions = {}) {
     let answer: string;
     try {
       answer = await summon({
-        repo: r.path!, ticket: t.id, question: t.question, cleanDir: join(home, 'clean'),
+        runtime: r.runtime, repo: r.path!, ticket: t.id, question: t.question, cleanDir: join(home, 'clean'),
         from: `${nameOf(t.from_id)} (${labelOfId(t.from_id)})`, zone: t.zone === 'outside' ? 'outside this machine' : 'on this machine',
       });
       log('worker.finished', { resident: r.id, ticket: t.id, ms: Date.now() - started, ok: true });
     } catch (err: any) {
       log('worker.finished', { resident: r.id, ticket: t.id, ms: Date.now() - started, ok: false });
-      return setState(t, 'failed', String(err?.message ?? err).slice(0, 300));
+      // The reason reaches the asker, maybe outside: scrub it like anything else that leaves.
+      return setState(t, 'failed', scrub(String(err?.message ?? err).slice(0, 300)).text);
     }
     if (!answer) return setState(t, 'failed', 'The worker returned an empty answer.');
 
@@ -592,18 +585,20 @@ export function createHub(o: HubOptions = {}) {
 
   function addWorkspace(a: { path: string; runtime?: string; circle?: string; name?: string; knows?: string[] }) {
     const runtime = a.runtime ?? 'claude-code';
-    if (runtime !== 'claude-code') throw new Error(`No summon adapter for ${runtime} yet; only claude-code.`);
+    if (RUNTIMES[runtime]?.standing) return addStanding(runtime, a);
+    if (!RUNTIMES[runtime]?.summon) {
+      throw new Error(`gttt cannot run ${assistantOf(runtime)} as a read-only worker` +
+        `${RUNTIMES[runtime] ? '' : ' (unknown runtime)'}. Runtimes with a worker: ${summonable().join(', ')}.` +
+        `${RUNTIMES[runtime]?.where === 'local' ? ` Its live sessions can still ask others: gttt connect ${runtime}` : ''}`);
+    }
     const circle = a.circle ?? 'local';
     if (!['local', 'outside'].includes(circle)) throw new Error('circle must be local or outside (linked comes with the link).');
     const top = Bun.spawnSync(['git', '-C', a.path, 'rev-parse', '--show-toplevel']);
     if (top.exitCode) throw new Error(`${a.path} is not a git repository. The clean room answers from tracked files at HEAD, so it needs one.`);
     const path = top.stdout.toString().trim();
     const workspace = basename(path);
-    const id = `${SHORT[runtime]}@${workspace}`;
-    const existing = res(id);
-    const taken = new Set(allResidents().filter((r) => r.id !== id).map((r) => r.name));
-    let name = a.name ?? existing?.name ?? NAMES[runtime] ?? workspace;
-    if (!a.name && taken.has(name)) name = `${name} (${workspace})`;
+    const id = `${shortOf(runtime)}@${workspace}`;
+    const name = a.name ?? res(id)?.name ?? freeName(RUNTIMES[runtime]!.name, workspace, id);
     db.query(
       `INSERT INTO residents (id, name, runtime, kind, path, workspace, zone, reach, circle, knows, created_at)
        VALUES (?, ?, ?, 'workspace', ?, ?, 'local', 'summon', ?, ?, ?)
@@ -613,15 +608,36 @@ export function createHub(o: HubOptions = {}) {
     return { id, name, path, circle };
   }
 
+  // A local standing assistant (Hermes): a mailbox its own sessions check, no repository, no worker.
+  function addStanding(runtime: string, a: { circle?: string; name?: string; knows?: string[] }) {
+    const circle = a.circle ?? 'local';
+    if (!['local', 'outside'].includes(circle)) throw new Error('circle must be local or outside.');
+    const id = `${shortOf(runtime)}@local`;
+    const name = a.name ?? res(id)?.name ?? freeName(RUNTIMES[runtime]!.name, 'local', id);
+    db.query(
+      `INSERT INTO residents (id, name, runtime, kind, zone, reach, circle, reads_untrusted, knows, created_at)
+       VALUES (?, ?, ?, 'standing', 'local', 'mailbox', ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, circle = excluded.circle, reads_untrusted = excluded.reads_untrusted, knows = excluded.knows`,
+    ).run(id, name, runtime, circle, RUNTIMES[runtime]!.standing!.readsUntrusted ? 1 : 0, JSON.stringify(a.knows ?? []), nowIso());
+    changed();
+    return { id, name, path: null, circle };
+  }
+
+  // A character name nobody else on the roster has: 'Tavi', else 'Tavi (web)'.
+  function freeName(base: string, suffix: string, self: string) {
+    const taken = allResidents().some((r) => r.id !== self && r.name === base);
+    return taken ? `${base} (${suffix})` : base;
+  }
+
   // A gate client is one outside assistant with its own secret URL. Running it again rotates the secret.
   function addGateClient(holder: string) {
-    if (!/^[a-z][a-z0-9-]{1,23}$/.test(holder)) throw new Error('Use a short lowercase name, like chatgpt.');
+    if (!/^[a-z][a-z0-9-]{1,23}$/.test(holder)) throw new Error('Use a short lowercase name, like chatgpt or claude-ai.');
     if (res(holder) && res(holder)!.zone !== 'outside') throw new Error(`${holder} is already a local resident.`);
     const secret = randomBytes(24).toString('base64url');
     db.query(
       `INSERT INTO residents (id, name, runtime, kind, zone, reach, circle, created_at)
        VALUES (?, ?, ?, 'standing', 'outside', 'mailbox', 'outside', ?) ON CONFLICT(id) DO NOTHING`,
-    ).run(holder, NAMES[holder] ?? holder[0]!.toUpperCase() + holder.slice(1), holder, nowIso());
+    ).run(holder, res(holder)?.name ?? freeName(RUNTIMES[holder]?.name ?? holder[0]!.toUpperCase() + holder.slice(1), 'web', holder), holder, nowIso());
     db.query(`INSERT INTO secrets (kind, name, hash, created_at) VALUES ('gate', ?, ?, ?)
               ON CONFLICT(kind, name) DO UPDATE SET hash = excluded.hash, created_at = excluded.created_at`).run(holder, sha(secret), nowIso());
     changed();
