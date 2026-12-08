@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>gttt · Mission Control</title>
+<style>body{margin:0;background:#f6f3ee;color:#1b1b1b;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}</style>
+<p>Opening Mission Control… <a id="go" href="themes/premium/">Continue</a></p>
+<script>
+  var t = 'premium';
+  try { t = localStorage.getItem('gttt.theme') || t; } catch (e) {}
+  if (!/^(premium|riso|clay|pixel)$/.test(t)) t = 'premium';
+  var url = 'themes/' + t + '/' + location.search;
+  document.getElementById('go').href = url;
+  location.replace(url);
+</script>

@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>gttt · Mission Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f5eee0;--surface:#fcf8ef;--ink:#2e2420;--muted:#6b5d52;--line:#dfd2bb;--tan:#e9dcc0;--rust:#b5532f;--rust-d:#8f3d24;--chip:#2e2420;
+  --px:"Pixelify Sans",ui-monospace,monospace;--sans:"Atkinson Hyperlegible",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink)}
+body{font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+canvas{image-rendering:pixelated;display:block}
+h1,h2,h3,p,dl,dd{margin:0}
+.nm{font-family:var(--px);font-weight:500;letter-spacing:.2px}
+
+/* shell */
+.top{display:flex;align-items:center;gap:20px;height:56px;padding:0 64px 0 16px}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand canvas{align-self:center;width:20px;height:16px}
+.mark{font:700 26px/1 var(--px);letter-spacing:.5px}
+.sub{font-size:14px;color:var(--muted)}
+.machines{display:flex;gap:8px}
+.mchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:13px;background:var(--surface);font-size:13px;white-space:nowrap}
+.mchip svg{width:12px;height:12px;flex:none}
+.tools{margin-left:auto;display:flex;align-items:center;gap:14px}
+.seg{display:flex;border:1px solid var(--ink);border-radius:7px;overflow:hidden}
+.seg button{padding:4px 12px;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.seg button:focus-visible{outline-offset:-3px;outline-color:var(--rust)}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap}
+.tog input{accent-color:var(--ink);width:15px;height:15px;margin:0}
+.quiet{font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.quiet:hover{color:var(--ink)}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 448px;gap:16px;padding:0 16px 16px;align-items:start}
+.stage{min-width:0;display:flex;justify-content:center}
+.scene{position:relative;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #cdbd9f;background:var(--tan)}
+.scene canvas{width:100%;height:100%}
+.strip{display:none}
+
+/* chips and pills: the scene as text */
+.chip{position:absolute;transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px 0 6px;border-radius:6px;background:var(--chip);color:#fbf3e2;font-size:12px;white-space:nowrap;transition:box-shadow .2s}
+.chip::after{content:"";position:absolute;left:50%;top:100%;margin-left:-4px;border:4px solid transparent;border-top-color:var(--chip);border-bottom:0}
+.chip svg{width:11px;height:11px;flex:none}
+.chip .nm{font-size:14px;line-height:1}
+.chip .st{opacity:.86}
+.chip.hot{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--ink)}
+.chip:focus-visible{outline-color:var(--rust);border-radius:6px}
+.pill{position:absolute;height:18px;padding:0 8px;border-radius:9px;background:rgba(252,248,239,.92);box-shadow:0 0 0 1px rgba(59,42,37,.25);font-size:11.5px;line-height:18px;white-space:nowrap;color:#4a3c34;pointer-events:none}
+.pill.place{height:22px;line-height:22px;border-radius:11px;padding:0 10px;font-size:13px;font-weight:700;color:var(--ink);background:var(--surface);box-shadow:0 0 0 1px var(--ink)}
+.tag{position:absolute;transform:translate(-50%,0);padding:1px 7px;border:1.5px solid var(--rust-d);color:var(--rust-d);background:var(--surface);font-size:11.5px;font-weight:700;border-radius:3px;white-space:nowrap;rotate:-4deg}
+
+/* state chip in lists */
+.sc{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px 0 6px;border:1px solid var(--ink);border-radius:5px;font-size:12px;white-space:nowrap;background:var(--surface)}
+.sc svg{width:10px;height:10px;flex:none}
+
+/* panel */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:0}
+.sec{padding:12px 14px 10px}
+.sec+.sec{border-top:1px solid var(--line)}
+.sec h2{font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.sec h2 .quiet{margin-left:auto;font-weight:400;font-size:12.5px}
+.row{display:grid;width:100%;align-items:center;gap:2px 10px;padding:6px 8px;margin:0 -8px;width:calc(100% + 16px);border-radius:6px;font-size:13px}
+.row:hover{background:#f3ead7}
+.row .m{color:var(--muted);font-size:12.5px}
+.row .t{font-variant-numeric:tabular-nums}
+#wait{background:#fbf1dc}
+.row.req{grid-template-columns:auto 1fr auto;padding:10px;margin:0;width:100%;background:var(--surface);box-shadow:0 0 0 1.5px var(--ink),3px 3px 0 rgba(59,42,37,.14)}
+.row.req:hover{background:#fff}
+.row.req b{font-size:15px}
+.row.req .go{grid-row:span 3;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:6px;background:var(--ink);color:var(--surface);font-weight:700;font-size:13px}
+.row.req canvas{grid-row:span 3;width:88px;height:60px}
+.row.done{grid-template-columns:1fr;color:var(--muted)}
+.row.tr{grid-template-columns:22px 1fr}
+.row.tr canvas{width:20px;height:16px;grid-row:span 2;align-self:start;margin-top:2px}
+.row.tr .m{grid-column:2}
+.row.res{grid-template-columns:40px minmax(0,1fr) auto auto;padding:3px 8px;line-height:1.25}
+.row.res canvas{width:40px;height:34px}
+.row.res .nm{font-size:15px;margin-right:6px}
+.row.res .pl{color:var(--muted);font-size:12.5px}
+.row.res i{display:none}
+.row.res .left{font:500 12px var(--mono);color:var(--rust-d);margin-right:2px;white-space:nowrap}
+.row.out{grid-template-columns:1fr;padding:4px 8px;font-variant-numeric:tabular-nums}
+div.row:hover{background:none}
+/* hub text can be any length: clip chips, wrap prose, never widen the page */
+.sc{max-width:150px}.sc span,.chip .nm,.chip .st{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.chip{max-width:230px}.mchip{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.row>span,.row>b,.pass h2,.pass .route,.pass .q,.pass dd,.log .b,.log .h span,.raw,.hc div,.card .m,.card>.nm,.sheet h2{min-width:0;overflow-wrap:anywhere}
+.hc{grid-template-columns:78px minmax(0,1fr)}
+.sec .none{color:var(--muted);font-size:12.5px;padding:2px 0 4px}
+.toast{position:fixed;left:16px;bottom:16px;z-index:60;max-width:420px;padding:10px 14px;border-radius:8px;background:var(--chip);color:#fbf3e2;font-size:14px;box-shadow:4px 4px 0 rgba(59,42,37,.2)}
+.pass .err{margin-top:14px;padding:8px 12px;border-left:4px solid var(--rust);background:#f6d9c8;color:#5c2413;font-weight:700}
+.pass .held .quiet{margin-left:6px;font-size:13px}
+.row.new{animation:fresh 2.4s ease-out}
+@keyframes fresh{from{background:#f1d9bf}to{background:transparent}}
+
+/* list view and small screens */
+.app.list .stage{display:none}
+.app.list .main{grid-template-columns:1fr}
+.app.list .panel{display:grid;grid-template-columns:1fr 1fr}
+.app.list .sec{border-top:0;border-bottom:1px solid var(--line)}
+.app.list .sec:nth-child(odd){border-right:1px solid var(--line)}
+.app.list #recent{grid-column:1/-1;border-right:0}
+@media (max-width:1100px){.main{grid-template-columns:minmax(0,1fr) 380px}.machines{display:none}}
+@media (max-width:820px){
+  .top{height:auto;flex-wrap:wrap;gap:8px 12px;padding:10px 56px 8px 12px}
+  .machines{display:flex;order:3;width:100%}
+  .tools{gap:10px;flex-wrap:wrap;margin-left:0;order:2}
+  .main,.app.list .main{display:flex;flex-direction:column;gap:10px;padding:0 12px 16px;align-items:stretch}
+  .stage{display:none}
+  .panel,.app.list .panel{display:contents}
+  .sec,.app.list .sec{background:var(--surface);border:1px solid var(--line)!important;border-radius:10px}
+  #wait{order:1}.strip{order:2}#transit{order:3}#recent{order:4}#res{order:5}#left{order:6}
+  .strip{display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:6px 0;background:var(--tan);border-radius:10px;padding:10px 4px;box-shadow:0 0 0 1px #cdbd9f}
+  .app.list .strip{display:none}
+  .cell{display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 0;width:33%}
+  .cell canvas{width:78px;height:90px}
+  .cell .chip{position:static;transform:none;padding:0 6px 0 5px;gap:4px;font-size:11.5px}
+  .cell .chip::after{display:none}
+  .cell .chip .nm{font-size:13px}
+  .row.req{grid-template-columns:1fr auto}.row.req canvas{display:none}
+  .row.res{grid-template-columns:40px 1fr auto auto}
+}
+
+/* hover card */
+.hc{position:fixed;z-index:30;width:268px;display:grid;grid-template-columns:78px 1fr;align-content:start;gap:4px 12px;padding:12px;background:var(--surface);border-radius:8px;box-shadow:0 0 0 1.5px var(--ink),4px 4px 0 rgba(59,42,37,.16);pointer-events:none;font-size:13px}
+.hc canvas{width:78px;height:90px;grid-row:span 5;background:var(--tan);border-radius:5px}
+.hc .nm{font-size:20px;line-height:1.1}
+.hc .m{color:var(--muted)}
+
+/* dialogs */
+.scrim{position:fixed;inset:0;background:rgba(245,238,224,.55);z-index:40}
+.dlg{position:fixed;z-index:50;background:var(--surface);box-shadow:0 0 0 2px var(--ink),8px 8px 0 rgba(59,42,37,.2);border-radius:10px;overflow:auto}
+.dlg:focus{outline:none}
+.pass{left:40px;top:84px;width:620px;max-height:calc(100vh - 100px);padding:22px 26px 20px}
+.pass .kick{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--muted);margin-bottom:8px;padding-right:190px}
+.row.req+.row.req{margin-top:8px}
+.pass .who{position:absolute;right:22px;top:16px;display:flex;align-items:flex-end;gap:4px}
+.pass .who canvas{width:78px;height:90px}
+.pass .who i{font:700 18px var(--sans);font-style:normal;padding-bottom:26px;color:var(--muted)}
+.pass h2{font-size:30px;line-height:1.15;font-weight:700;padding-right:190px}
+.pass .route{font-size:15px;margin-top:6px;padding-right:190px}
+.pass .held{font-size:13px;color:var(--muted);margin-top:4px}
+.pass .q{margin:16px 0 16px;padding:12px 16px;border-left:4px solid var(--ink);background:#f6edda;font-size:19px;line-height:1.35}
+.pass .q small{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.pass dl{display:grid;grid-template-columns:110px 1fr;gap:10px 14px;font-size:14.5px}
+.pass dt{color:var(--muted)}
+.pass .acts{display:flex;gap:12px;align-items:center;margin-top:22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:46px;padding:0 20px;border-radius:8px;font-size:16px;font-weight:700;box-shadow:inset 0 0 0 2px var(--ink);user-select:none;-webkit-user-select:none;touch-action:none}
+.btn:focus-visible{outline-offset:3px;border-radius:8px}
+.btn.plain:hover{background:#f3ead7}
+.btn.hold{position:relative;overflow:hidden;margin-left:auto;min-width:250px;background:var(--rust);color:#fff8ec;box-shadow:inset 0 0 0 2px var(--rust-d)}
+.btn.hold .bar{position:absolute;inset:0 auto 0 0;width:0;background:var(--rust-d)}
+.btn.hold.on .bar{width:100%;transition:width 1s linear}
+.btn.hold span{position:relative}
+.pass .hint{margin-top:10px;font-size:13px;color:var(--muted);text-align:right}
+.seal{position:absolute;right:56px;bottom:8px;width:128px;height:128px;opacity:0;transform:rotate(-12deg) scale(1.9);pointer-events:none}
+.seal.on{opacity:.92;transform:rotate(-12deg) scale(1);transition:transform .22s cubic-bezier(.2,1.5,.4,1),opacity .08s}
+.pass.stamped .acts,.pass.stamped .hint{visibility:hidden}
+.pass .done{display:none;position:absolute;left:26px;bottom:58px;font-size:16px;font-weight:700}
+.pass.stamped .done{display:block}
+
+.sheet{right:16px;top:64px;bottom:16px;width:720px;max-width:calc(100vw - 32px);padding:18px 22px 22px}
+.sheet.wide{left:50%;right:auto;width:min(1380px,calc(var(--n,6)*226px + 68px));min-width:560px;transform:translateX(-50%);bottom:auto;max-height:calc(100vh - 80px)}
+.sheet header{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px}
+.sheet h2{font-size:20px;line-height:1.25}
+.sheet header .m{color:var(--muted);font-size:13px;margin-top:2px}
+.sheet .x{margin-left:auto;height:30px;padding:0 12px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--ink);font-size:13px;font-weight:700;flex:none}
+.log{font:12.5px/1.55 var(--mono)}
+.log .e{padding:9px 0;border-top:1px solid var(--line)}
+.log .h{display:flex;gap:14px;flex-wrap:wrap;font-weight:500}
+.log .h .tm{color:var(--muted)}
+.log .h .tg{padding:0 6px;border:1px solid var(--ink);border-radius:3px}
+.log .b{margin-top:3px;padding-left:86px;color:#40332c;white-space:pre-wrap}
+.log .b em{font-style:normal;color:var(--muted)}
+.rawbtn{margin-top:12px;height:34px;padding:0 14px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--ink);font:700 13px var(--sans)}
+.raw{margin-top:10px;padding:12px 14px;background:#f1e7d2;border-radius:6px;font:12.5px/1.6 var(--mono);white-space:pre-wrap}
+.raw .lbl{font-family:var(--sans);font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.raw mark{display:block;margin:4px -6px 0;padding:3px 6px 3px 10px;background:#f6d9c8;color:#5c2413;font-weight:500;box-shadow:inset 4px 0 0 var(--rust)}
+.raw .note{display:block;margin:0 -6px 4px;padding:3px 6px 4px 10px;box-shadow:inset 4px 0 0 var(--rust);font:700 12.5px var(--sans);color:var(--rust-d)}
+.board{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;background:#dccaa8;border-radius:8px;padding:26px 12px 18px}
+.card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:6px 2px;border-radius:8px;width:212px}
+.card.sel{background:rgba(252,248,239,.5)}
+.card .chip{position:relative;left:auto;top:auto;transform:none;max-width:100%}
+.card .big{width:208px;height:240px}
+.card>.nm{font-size:24px;line-height:1}
+.card .m{font-size:12.5px;color:#57483e}
+.card .five{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 4px;margin-top:8px}
+.card .five figure{margin:0;font-size:10.5px;color:#57483e}
+.card .five canvas{width:52px;height:60px}
+@media (max-width:1420px){.sheet.wide{max-width:calc(100vw - 32px)}}
+@media (max-width:820px){
+  .pass,.sheet,.sheet.wide{inset:52px 8px 8px;width:auto;min-width:0;max-width:none;max-height:none;transform:none;padding:16px}
+  .pass .kick{padding-right:0}.pass .who{position:static;margin-bottom:6px}.pass .who canvas{width:52px;height:60px}.pass .who i{padding-bottom:16px}
+  .pass h2{font-size:24px;padding-right:0}.pass .route{padding-right:0}
+  .pass .q{font-size:17px}.pass dl{grid-template-columns:1fr;gap:2px}.pass dd{margin-bottom:8px}
+  .pass .acts{flex-direction:column-reverse;align-items:stretch}.btn.hold{margin-left:0}.pass .hint{text-align:left}
+  .log .b{padding-left:0}.card{width:150px}.card .big{width:130px;height:150px}
+}
+@media (prefers-reduced-motion:reduce){.row.new{animation:none}.seal.on{transition:none}.chip{transition:none}}
+.still .row.new{animation:none}.still .seal.on{transition:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand"><canvas id="logo" width="10" height="8" aria-hidden="true"></canvas><h1 class="mark">gttt</h1><span class="sub">Mission Control</span></div>
+    <div class="machines" id="machines" aria-label="Machines"></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="View"><button id="vScene" aria-pressed="true">Scene</button><button id="vList" aria-pressed="false">List</button></div>
+      <label class="tog"><input type="checkbox" id="rm"> Reduce motion</label>
+      <button class="quiet" id="reset" hidden>Reset demo</button>
+    </div>
+  </header>
+  <main class="main">
+    <section class="stage" id="stage" aria-label="Village scene">
+      <div class="scene" id="scene"><canvas id="cv" width="234" height="192" role="img" aria-label="The post-office village"></canvas></div>
+    </section>
+    <div class="strip" id="strip" aria-label="The six residents"></div>
+    <aside class="panel" id="panel" aria-label="What is going on">
+      <section class="sec" id="wait"></section>
+      <section class="sec" id="transit"></section>
+      <section class="sec" id="recent" hidden></section>
+      <section class="sec" id="res"></section>
+      <section class="sec" id="left"></section>
+    </aside>
+  </main>
+</div>
+<div class="hc" id="hc" hidden></div>
+<div class="scrim" id="scrim" hidden></div>
+<div class="dlg pass" id="pass" role="dialog" aria-modal="true" aria-labelledby="passT" tabindex="-1" hidden>
+  <div class="who" aria-hidden="true"><canvas id="pwA" width="20" height="28"></canvas><i>→</i><canvas id="pwB" width="20" height="28"></canvas></div>
+  <p class="kick"><span class="sc" id="passSc"></span><span id="passKick"></span></p>
+  <h2 id="passT"></h2>
+  <p class="route" id="passRoute"></p>
+  <p class="held">The gate is down. Nothing moves until you decide. <button class="quiet" id="passThread">Read the transcript</button></p>
+  <p class="q"><small>The question, word for word</small><span id="passQ"></span></p>
+  <dl>
+    <dt>What happens</dt><dd id="passPromise"></dd>
+    <dt>The pass</dt><dd id="passGrant"></dd>
+  </dl>
+  <p class="err" id="passErr" role="alert" hidden></p>
+  <div class="acts">
+    <button class="btn plain" id="deny">Turn away</button>
+    <button class="btn hold" id="hold" aria-describedby="holdHint"><i class="bar"></i><span>Stamp pass</span></button>
+  </div>
+  <p class="done" role="status">Pass stamped. The gate is opening.</p>
+  <p class="hint" id="holdHint">Press and hold Stamp pass for one second (stands in for Touch ID). Esc turns away.</p>
+  <svg class="seal" id="seal" viewBox="0 0 150 150" aria-hidden="true"><g fill="none" stroke="#b5532f"><circle cx="75" cy="75" r="68" stroke-width="5"/><circle cx="75" cy="75" r="58" stroke-width="1.5"/><path d="M22 62h106M22 92h106" stroke-width="1.5"/></g><text x="75" y="85" text-anchor="middle" font-family="Atkinson Hyperlegible,sans-serif" font-weight="700" font-size="24" fill="#b5532f">STAMPED</text><text id="sealA" x="75" y="52" text-anchor="middle" lengthAdjust="spacingAndGlyphs" font-family="Atkinson Hyperlegible,sans-serif" font-weight="700" font-size="11" fill="#b5532f"></text><text id="sealB" x="75" y="110" text-anchor="middle" lengthAdjust="spacingAndGlyphs" font-family="Atkinson Hyperlegible,sans-serif" font-weight="700" font-size="11" fill="#b5532f"></text></svg>
+</div>
+<div class="dlg sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT" tabindex="-1" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="../../live.js"></script>
+<script>
+// ---------- sprites: hand-authored pixel maps, one shared body, six heads ----------
+// Light comes from the top-left: F/C = lit, f/c = mid, g/d = shade. One outline ink.
+const SW = 20, SH = 28, INK = '#3b2a25';
+const FIXED = { o: INK, e: '#2f201c', w: '#fffdf4', n: '#6a4334', b: '#4e392f', B: '#7a5d4b',
+  p: '#fdf4df', q: '#ead7b0', r: '#bb9668', s: '#bf5a36', S: '#8f3d24' };
+
+const HEAD = {
+  pip: [ // flat postal cap, round side ears
+    '....................',
+    '......oooooooo......',
+    '.....oCCCCcccdo.....',
+    '....oCCCCCcccddo....',
+    '....oyyyyyyyyuuo....',
+    '...obBBBbbbbbbbbo...',
+    '....oFFFFFFFfffo....',
+    '.oooFFFFFFfffffgooo.',
+    'oFfoFFffffffffggofgo',
+    'oFkoFfweffffwefgokgo',
+    '.oooFfeeffffeefgooo.',
+    '...ofkkffnnffkkgo...',
+    '...offfffffffgggo...',
+    '....offfffffgggo....',
+    '.....oooooooooo.....'],
+  marlow: [ // long drooping ears, a clerk's eyeshade, one tuft
+    '....................',
+    '....................',
+    '....................',
+    '.........oo.........',
+    '........oFfo........',
+    '.....oooFfooooo.....',
+    '.ooooFFFFFFFfffoooo.',
+    'omMoCCCCCCCccccdomMo',
+    'omModddddddddddDomMo',
+    'omMoFfweffffwefgomMo',
+    'omMoFfeeffffeefgomMo',
+    'omMofkkffnnffkkgomMo',
+    'omMofffffffffgggomMo',
+    'omMoofffffffgggoomMo',
+    'omMo.oooooooooo.omMo',
+    'oMo..............oMo',
+    '.o................o.'],
+  juno: [ // tall pointed ears
+    '....o..........o....',
+    '...oFo........oFo...',
+    '...oFfo......oFgo...',
+    '...oFkfo....oFkgo...',
+    '...oFkffooooFfkgo...',
+    '...oFFFFFFFFfffgo...',
+    '...oFFFFFFFffffgo...',
+    '...oFFFFFFfffffgo...',
+    '...oFFffffffffggo...',
+    '...oFfweffffwefgo...',
+    '...oFfeeffffeefgo...',
+    '...ofkkffnnffkkgo...',
+    '...offfffffffgggo...',
+    '....offfffffgggo....',
+    '.....oooooooooo.....'],
+  otis: [ // wide-brimmed hat, pale moustache
+    '....................',
+    '......oooooooo......',
+    '.....oCCCCcccdo.....',
+    '.....oCCCccccdo.....',
+    '.....oyyyyyyuuo.....',
+    '..oooooooooooooooo..',
+    '.oCCCCCCcccccccdddo.',
+    '..oooooooooooooooo..',
+    '...oFFffffffffggo...',
+    '...oFfweffffwefgo...',
+    '...oFfeeffffeefgo...',
+    '...offmmmnnmmmfgo...',
+    '...ofmmMffffMmmgo...',
+    '....offfffffgggo....',
+    '.....oooooooooo.....'],
+  wren: [ // pointed travelling hood
+    '.........oo.........',
+    '........oCco........',
+    '.......oCCcdo.......',
+    '......oCCCccdo......',
+    '.....oCCCCcccdo.....',
+    '....oCCCCCccccdo....',
+    '...oCCCoooooocddo...',
+    '...oCCoFFFfffocdo...',
+    '...oCoFFfffffgodo...',
+    '...oCoFweffwegodo...',
+    '...oCoFeeffeegodo...',
+    '...oCofkfggfkgodo...',
+    '...oCcoffffggoddo...',
+    '....occooooooddo....',
+    '.....oooooooooo.....'],
+  tavi: [ // stocking cap, tip flopped to one side, pompom at the cuff
+    '....................',
+    '......ooooooo.......',
+    '....ooCCCCCccooo....',
+    '...oCCCCCCcccccdoo..',
+    '...oCCCCCccccccddoo.',
+    '...oyyyyyyyyyuuuoyuo',
+    '...ooooooooooooooyuo',
+    '...oFFFFFFfffffgoooo',
+    '...oFFffffffffggo...',
+    '...oFfweffffwefgo...',
+    '...oFfeeffffeefgo...',
+    '...ofkkffnnffkkgo...',
+    '...offfffffffgggo...',
+    '....offfffffgggo....',
+    '.....oooooooooo.....'],
+  recruit: [ // any other runtime: a new recruit in a folded-letter hat
+    '....................',
+    '.........oo.........',
+    '........oyyo........',
+    '.......oyyyuo.......',
+    '......oyyyyyuo......',
+    '....ooyyyyyyuuoo....',
+    '...oyyyyyyyyyuuuo...',
+    '...oooooooooooooo...',
+    '...oFFffffffffggo...',
+    '...oFfweffffwefgo...',
+    '...oFfeeffffeefgo...',
+    '...ofkkffnnffkkgo...',
+    '...offfffffffgggo...',
+    '....offfffffgggo....',
+    '.....oooooooooo.....'],
+};
+const CHIN = 14; // head row that sits on the body's first row
+
+const LEGS = ['......occoocdo......', '.....oBbbooBbbo.....', '.....oooooooooo.....'];
+const STEP_A = ['......occooBbbo.....', '.....oBbbo.oooo.....', '.....ooooo..........'];
+const STEP_B = ['.....oBbboocdo......', '.....oooo.oBbbo.....', '..........ooooo.....'];
+const TORSO = [
+  '......oyyyyyuo......',
+  '.....oCCCccccdo.....',
+  '....oCoCCyccdodo....',
+  '....oCoCccccdodo....',
+  '....oFoCcyccdogo....',
+  '.....ooCcccddoo.....',
+  '......oddddddo......'];
+const ARMS_STAMP = [
+  '......oyyyyyuo......',
+  '.....oCCCccccdo.....',
+  '.....oCCCyccddo.....',
+  '....oCCoccccdddo....',
+  '....oCFFoccccddo....',
+  '.....oooccccdoo.....',
+  '......oddddddo......'];
+const ARMS_FWD = [
+  '......oyyyyyuo......',
+  '.....oCCCccccdo.....',
+  '.....oCCCyccddo.....',
+  '....oCCoccccoddo....',
+  '....oCFFoccoFgdo....',
+  '.....oooccccooo.....',
+  '......oddddddo......'];
+const BODY = {
+  idle: [...TORSO, ...LEGS], tap: [...TORSO, ...STEP_A],
+  work: [...ARMS_STAMP, ...LEGS], carryS: [...ARMS_FWD, ...LEGS], carryA: [...ARMS_FWD, ...STEP_A], carryB: [...ARMS_FWD, ...STEP_B],
+  sit: [
+    '......oyyyyyuo......',
+    '.....oCCCccccdo.....',
+    '....oCCCcyccccdo....',
+    '...oCCFFoccoFgddo...',
+    '..oBbboddddddoBbbo..',
+    '..oooooooooooooooo..'],
+};
+// overlays drawn over the head, placed relative to the body's top-left
+const FRONT = {
+  env: { x: 6, y: 1, rows: ['oooooooo', 'orppppro', 'oprpprqo', 'FppssqqF', 'FpppqqqF', 'oooooooo'] },
+  envSide: { x: 0, y: 5, rows: ['oooooo', 'orppro', 'opssqo', 'oppqqo', 'oooooo'] },
+  stampUp: { x: 12, y: -2, rows: ['..ooo.', '.oqqro', '..oro.', 'ddFFgo', '.ooooo', '.ossSo', '.ooooo'] },
+  stampDn: { x: 12, y: 1, rows: ['..ooo.', '.oqqro', '..oro.', 'ddFFgo', '.ooooo', '.ossSo', '.ooooo'] },
+};
+const POSE = {
+  Idle: [{ b: 'idle' }, { b: 'idle', hd: 1 }],
+  Working: [{ b: 'work', front: 'stampUp' }, { b: 'work', front: 'stampDn', hd: 1 }],
+  Carrying: [{ b: 'carryA', front: 'env' }, { b: 'carryB', front: 'env', hop: 1 }, { b: 'carryS', front: 'env' }, { b: 'carryS', front: 'env', hd: 1 }],
+  Blocked: [{ b: 'idle', front: 'envSide', brow: 1 }, { b: 'tap', front: 'envSide', brow: 1 }],
+  Asleep: [{ b: 'sit', eyes: 'closed' }, { b: 'sit', hd: 1, eyes: 'closed' }],
+};
+const STATES = Object.keys(POSE);
+
+const CAST = {
+  pip: { fur: ['#f9ebcf', '#eed6ab', '#d1b183'], cloth: ['#dd8f63', '#bf6c44', '#914c33'], acc: ['#f7ecd4', '#d8c29a'], cheek: '#e89d86' },
+  marlow: { tall: 2,
+    fur: ['#eccda1', '#d8b07c', '#b3895a'], cloth: ['#a6b074', '#7f8d54', '#59663d'], acc: ['#ebc96f', '#bd9440'], cheek: '#dd9478', hair: ['#a8784f', '#825a3c'],
+    outfit: [{ y: -5, replace: 1, rows: ['......oCcccddo......', '......oCcccddo......'] }] },
+  juno: { fur: ['#fbe3c6', '#f0caa2', '#d3a37b'], cloth: ['#ebc46b', '#cd9d41', '#9b722d'], acc: ['#cf755a', '#9d4f3d'], cheek: '#ee9f8d',
+    outfit: [{ y: 1, x: 6, rows: ['.yyyyuu.', '..yyyu..', '...yu...'] }] },
+  otis: { wide: 1,
+    fur: ['#c99d75', '#ab7d58', '#855c42'], cloth: ['#a1b3ba', '#778e99', '#546772'], acc: ['#f5e9cf', '#d3be96'], cheek: '#c9806a', hair: ['#f6ecda', '#d8c8af'],
+    outfit: [{ y: 1, x: 7, rows: ['B', '.B', '..B', '...B', '....B'] }, { y: 5, x: 12, rows: ['ooooo', 'oBBbo', 'oByBo', 'obbbo', 'ooooo'] }] },
+  wren: { fur: ['#f8eadb', '#e6cfb9', '#c4a690'], cloth: ['#d89d8f', '#b5766c', '#86524f'], acc: ['#ebc96f', '#bd9440'], cheek: '#e8a093',
+    outfit: [{ y: 0, replace: 1, rows: ['......oCCcccdo......', '.....oCCCccccdo.....', '....oCCCCcccccdo....', '....oCCCcycccddo....', '...oCCCCccccccddo...', '...oCCCcccccccddo...', '....oooooooooooo....'] }] },
+  tavi: { short: 1, eyes: 'half',
+    fur: ['#ad886a', '#8a644a', '#664737'], cloth: ['#94877f', '#6e625c', '#4b423f'], acc: ['#f5e9cf', '#d3be96'], cheek: '#b9735f' },
+};
+CAST.recruit = { fur: ['#f1e4d1', '#dfccb3', '#bca58b'], cloth: ['#a9bcae', '#7f9686', '#596e60'], acc: ['#fdf4df', '#e3cfa6'], cheek: '#e3a08c' };
+const CHARS = Object.keys(CAST);
+// the hub names a runtime; the runtime picks the character. The displayed name is always the resident's own.
+// tables keyed by hub strings have no prototype, so an id like 'constructor' finds nothing
+const bare = o => Object.setPrototypeOf(o, null);
+const RUNTIME = bare({ 'claude-code': 'pip', codex: 'marlow', gemini: 'juno', hermes: 'otis', chatgpt: 'wren', grok: 'tavi' });
+const POSEKEY = bare({ idle: 'Idle', working: 'Working', carrying: 'Carrying', blocked: 'Blocked', asleep: 'Asleep' });
+
+function palette(id) {
+  const c = CAST[id], h = c.hair || c.fur;
+  return { ...FIXED, F: c.fur[0], f: c.fur[1], g: c.fur[2], C: c.cloth[0], c: c.cloth[1], d: c.cloth[2],
+    y: c.acc[0], u: c.acc[1], k: c.cheek, m: h[0], M: h[1] };
+}
+function stamp(base, row, x, replace) { // lay `row` over `base` from column x
+  const a = base.split('');
+  for (let i = 0; i < row.length; i++) if (replace || row[i] !== '.') a[x + i] = row[i];
+  return a.join('');
+}
+function bodyFor(id, name) {
+  const c = CAST[id]; let b = BODY[name].slice();
+  if (name === 'sit') return b;
+  if (c.tall) b.splice(6, 0, ...Array(c.tall).fill(b[6]));
+  if (c.short) b.splice(6, 1);
+  if (c.wide) b = b.map((r, i) => { // two extra centre columns; keep the legs apart
+    const w = r.slice(1, 10) + r[9] + r[10] + r.slice(10, 19);
+    return i >= b.length - 3 ? w.replace('oooo', 'o..o') : w;
+  });
+  (c.outfit || []).forEach(o => o.rows.forEach((r, j) => {
+    const y = (o.y < 0 ? b.length + o.y : o.y) + j;
+    b[y] = stamp(b[y], r, o.x || 0, o.replace);
+  }));
+  return b;
+}
+function paint(ctx, rows, pal, x, y) {
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') { ctx.fillStyle = pal[r[i]]; ctx.fillRect(x + i, y + j, 1, 1); } });
+}
+// selective outline: ink stays on the silhouette; a line that is fully inside the figure takes a
+// darker tone of whatever it separates, so the inside reads as form, not as wire
+function soften(ctx) {
+  const im = ctx.getImageData(0, 0, SW, SH), d = im.data, src = new Uint8ClampedArray(d);
+  const ink = i => src[i + 3] && src[i] === 59 && src[i + 1] === 42 && src[i + 2] === 37;
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const i = (y * SW + x) * 4; if (!ink(i)) continue;
+    let n = 0, r = 0, g = 0, b = 0, edge = false;
+    for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx, Y = y + dy, j = (Y * SW + X) * 4;
+      if (X < 0 || Y < 0 || X >= SW || Y >= SH || !src[j + 3]) { edge = true; break; }
+      if (!ink(j) && (dx === 0 || dy === 0)) { r += src[j]; g += src[j + 1]; b += src[j + 2]; n++; }
+    }
+    if (edge || !n) continue;
+    d[i] = r / n * .42 + 59 * .3; d[i + 1] = g / n * .42 + 42 * .3; d[i + 2] = b / n * .42 + 37 * .3;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+const cache = {};
+function sprite(id, state, frame, blink) {
+  const key = id + state + frame + (blink ? 'b' : '');
+  if (cache[key]) return cache[key];
+  const P = POSE[state][frame % POSE[state].length], pal = palette(id), body = bodyFor(id, P.b);
+  const cv = document.createElement('canvas'); cv.width = SW; cv.height = SH;
+  const ctx = cv.getContext('2d'), by = SH - body.length - (P.hop || 0);
+  paint(ctx, body, pal, 0, by);
+  let head = HEAD[id]; const eyes = blink ? 'closed' : P.eyes || CAST[id].eyes;
+  if (eyes) { const i = head.findIndex(r => r.includes('w')); head = head.slice(); head[i] = head[i].replace(/[we]/g, eyes === 'half' ? 'g' : 'f'); if (eyes === 'half') head[i + 1] = head[i + 1].replace(/ee/g, 'we'); }
+  if (P.brow && !blink) { // worried brows: one pixel above the inner corner of each eye, on fur only
+    const i = head.findIndex(r => r.includes('w')), a = head[i].indexOf('w') + 1, b = head[i].lastIndexOf('w');
+    head = head.slice(); [a, b].forEach(x => { if ('Ffg'.includes(head[i - 1][x])) head[i - 1] = stamp(head[i - 1], 'n', x); });
+  }
+  paint(ctx, head, pal, P.hdx || 0, by - CHIN + (P.hd || 0));
+  soften(ctx); // before the held object, so letters and the stamp keep a crisp ink edge
+  if (P.front) { const f = FRONT[P.front]; paint(ctx, f.rows, pal, f.x, by + f.y); }
+  return cache[key] = cv;
+}
+
+// small props that travel with a sprite
+const PROP = {
+  bubble: ['.ooooooo.', 'owwwwwwwo', 'owowowowo', 'owwwwwwwo', '.ooooooo.', '..oo.....', '.o.......'],
+  z1: ['ooo', '.o.', 'ooo'], z2: ['oooo', '..o.', '.o..', 'oooo'],
+  letterA: ['oooooooooo', 'orppppppro', 'oprpppprqo', 'opprssrqqo', 'opppsSqqqo', 'oooooooooo', '.bb....b..', '.......b..'],
+  letterB: ['oooooooooo', 'orppppppro', 'oprpppprqo', 'opprssrqqo', 'opppsSqqqo', 'oooooooooo', '..b...bb..', '..b.......'],
+  letterOpen: ['....oo....', '...oqqo...', '..oqqqqo..', '.owwwwwwo.', 'oowrrrrwoo', 'opwwwwwwqo', 'oprwrrwrqo', 'opprwwrqqo', 'opppqqqqqo', 'oooooooooo'],
+  letterNo: ['oooooooooo', 'orppppppro', 'opsppppsqo', 'oppsppsqqo', 'opppssqqqo', 'oppsppsqqo', 'oooooooooo'],
+};
+function drawProp(ctx, name, x, y, s) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); paint(ctx, PROP[name], FIXED, 0, 0); ctx.restore(); }
+
+// one character at feet-centre (x,y), whole-number scale s, with shadow and state props
+function drawActor(ctx, id, state, frame, x, y, s, blink) {
+  ctx.fillStyle = 'rgba(59,42,37,.16)';
+  const sw = state === 'Asleep' ? 9 : 7;
+  ctx.fillRect(x - sw * s, y - s, sw * 2 * s, 2 * s); ctx.fillRect(x - (sw - 2) * s, y + s, (sw - 2) * 2 * s, s);
+  ctx.drawImage(sprite(id, state, frame, blink), x - 10 * s, y - (SH - 1) * s, SW * s, SH * s);
+  if (state === 'Blocked') drawProp(ctx, 'bubble', x + 7 * s, y - 26 * s, s);
+  if (state === 'Asleep') { drawProp(ctx, 'z1', x + 10 * s, y - (frame % 2 ? 17 : 16) * s, s); drawProp(ctx, 'z2', x + 12 * s, y - (frame % 2 ? 21 : 22) * s, s); }
+}
+
+// the one check: every authored row is as wide as its neighbours
+(function checkMaps() {
+  const bad = [];
+  Object.entries(HEAD).forEach(([k, rows]) => rows.forEach((r, i) => r.length !== SW && bad.push('head ' + k + ' row ' + i)));
+  Object.entries(BODY).forEach(([k, rows]) => rows.forEach((r, i) => r.length !== SW && bad.push('body ' + k + ' row ' + i)));
+  Object.entries({ ...PROP, ...Object.fromEntries(Object.entries(FRONT).map(([k, v]) => [k, v.rows])) })
+    .forEach(([k, rows]) => rows.forEach((r, i) => r.length !== rows[0].length && bad.push('prop ' + k + ' row ' + i)));
+  CHARS.forEach(id => STATES.forEach(st => bodyFor(id, POSE[st][0].b).forEach((r, i) => r.length !== SW && bad.push('built ' + id + ' ' + st + ' row ' + i))));
+  if (bad.length) console.error('pixel map width mismatch: ' + bad.join(', '));
+})();
+
+// ---------- scene: drawn from hub state; only hub events start a walk ----------
+const LH = 192, PATH_Y = 162, GATE_X = 193, DOOR = bare({ laptop: 87, server: 145 }), $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d'), sceneEl = $('scene'), appEl = $('app'), passEl = $('pass');
+const bg = document.createElement('canvas');
+const EMPTY = { machines: [], gate: null, residents: [], waiting: [], transit: [], recent: [], left_today: { count: 0, bytes: 0, items: [] } };
+let ST = EMPTY, LW = 178, ORDER = [], bgKey = '', pillEls = [];
+// every piece of hub text goes through here as a text node, never as markup
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null && k !== false)); return e; };
+
+const ICON = bare({ // one shape per status, so no status depends on colour
+  Idle: 'M3 1h6v1h1v1h1v6h-1v1H9v1H3v-1H2V9H1V3h1V2h1zM4 3v1H3v4h1v1h4V8h1V4H8V3z',
+  Working: 'M2 1h2v1h2v1h2v1h2v1h1v2h-1v1H8v1H6v1H4v1H2z',
+  Carrying: 'M1 2h10v8H1zM2 4v5h8V4H9v1H8v1H7v1H5V6H4V5H3V4z',
+  Blocked: 'M3 1h6v1h1v1h1v6h-1v1H9v1H3v-1H2V9H1V3h1V2h1zM3 5v2h6V5z',
+  Asleep: 'M5 1h3v1H7v1H6v4h1v1h1v1h3v1h-1v1H5v-1H3V9H2V4h1V2h2z',
+});
+function icon(pose) { // built from the fixed table above only
+  const t = document.createElement('template');
+  t.innerHTML = `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${ICON[pose] || ICON.Idle}"/></svg>`;
+  return t.content.firstChild;
+}
+function fillChip(e, r) {
+  e.replaceChildren(icon(POSEKEY[r.status]), el('span', 'nm', r.name || r.id), el('span', 'st', r.status_text || ''));
+  e.setAttribute('aria-label', `${r.name || r.id}, ${r.status_text || ''}`);
+}
+const stateChip = r => el('span', 'sc', icon(POSEKEY[r.status]), el('span', '', r.status_text || ''));
+
+const MAILBOX = ['........oooo', '........osso', '........osso', '........ooro', '.ooooooo.oro', 'oCCCCCCcooro', 'oCCcccccdoro', 'oCwwwwwcdoo.', 'oCcccccddo..', 'oCcccccddo..', 'oooooooooo..', '...obbo.....', '...obbo.....', '...obbo.....', '..oooooo....'];
+const MAILBOX_DOWN = MAILBOX.map((r, i) => i < 3 ? '............' : r); // flag lowered: no mail waiting
+const MBPAL = { ...FIXED, C: '#a3b8b2', c: '#7d9790', d: '#5a736d', b: '#8f6a52', r: '#bb9668' };
+
+// places sit left to right; a place with no machine and no residents is left out and the rest close up
+const shift = { laptop: 0, server: 0, outside: -56 }, show = { laptop: true, server: false, outside: true };
+function paintBg() {
+  bg.width = LW; bg.height = LH;
+  const g = bg.getContext('2d'), R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const disc = (x, y, r, c) => { for (let d = -r; d <= r; d++) { const h = Math.round(Math.sqrt(r * r - d * d)); R(x - h, y + d, h * 2, 1, c); } };
+  const bush = (x, y, r) => { disc(x, y, r + 1, INK); disc(x, y, r, '#8f9c64'); disc(x - 1, y - 1, r - 2, '#a9b57c'); R(x - r + 1, y + r + 1, r * 2 - 2, 1, 'rgba(59,42,37,.16)'); };
+  const letter = (x, y) => { R(x, y, 6, 4, INK); R(x + 1, y + 1, 4, 2, '#fdf4df'); R(x + 2, y + 2, 2, 1, '#bf5a36'); };
+  const table = (x, y, w) => { R(x - 1, y - 1, w + 2, 18, INK); R(x, y, w, 9, '#dcbd90'); R(x, y, w, 1, '#ecd5ad'); R(x, y + 9, w, 6, '#b08a62'); R(x, y + 9, w, 1, '#8f6a52'); R(x + 2, y + 15, w - 4, 1, '#e6d1ab'); R(x + 1, y + 17, w - 2, 1, 'rgba(59,42,37,.16)'); };
+  const cubbies = (x, y, cols, rows, lamp) => {
+    R(x - 1, y - 1, cols * 8 + 3, rows * 7 + 3, INK); R(x, y, cols * 8 + 1, rows * 7 + 1, '#8f6a52');
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      const X = x + 1 + c * 8, Y = y + 1 + r * 7; R(X, Y, 7, 6, '#a98564'); R(X, Y, 7, 1, '#7a5a46');
+      if (rnd() < .6) { R(X + 1, Y + 3, 5, 3, '#fdf4df'); R(X + 1, Y + 5, 5, 1, '#ead7b0'); if (rnd() < .4) R(X + 3, Y + 4, 1, 1, '#bf5a36'); }
+      if (lamp) R(X + 5, Y + 1, 1, 1, rnd() < .8 ? '#ebc96f' : '#7a5a46');
+    }
+  };
+  const room = (x, y, w, wall, h, dx, dw, roof, roofD) => {
+    R(x - 1, y - 1, w + 2, h + 2, INK);
+    R(x, y + wall, w, h - wall, '#e8d4ae');
+    for (let yy = y + wall + 7; yy < y + h - 5; yy += 8) { R(x, yy, w, 1, '#d9c298'); for (let xx = x + (yy % 16 ? 14 : 30); xx < x + w; xx += 32) R(xx, yy - 7, 1, 7, '#d9c298'); }
+    R(x, y, w, wall, '#e6cfa8'); R(x, y, w, 5, roof); R(x, y + 4, w, 1, roofD);
+    for (let xx = x + 3; xx < x + w; xx += 6) R(xx, y, 1, 4, roofD);
+    R(x, y + wall - 3, w, 3, '#c7a983'); R(x, y + wall, w, 1, '#b89a74');
+    R(x, y, 2, h, '#a98564'); R(x + w - 2, y, 2, h, '#8f6a52');
+    R(x, y + h - 5, w, 5, '#b9946f'); R(x, y + h - 5, w, 1, '#d6b791');
+    R(dx - 1, y + h - 6, dw + 2, 7, INK); R(dx, y + h - 6, dw, 7, '#f2e7cd');
+    R(dx, y + h + 1, dw, 9, '#f2e7cd'); R(dx - 1, y + h + 1, 1, 8, '#d3c29c'); R(dx + dw, y + h + 1, 1, 8, '#d3c29c');
+  };
+  const asleep = id => ST.machines.some(m => m.id === id && !m.awake);
+  const sec = (name, fn) => { if (!show[name]) return; g.save(); g.translate(shift[name], 0); fn(); g.restore(); };
+  R(0, 0, LW, LH, '#e9dcc0');
+  for (let i = 0; i < LW; i++) R(rnd() * LW | 0, rnd() * LH | 0, 1, 1, rnd() < .5 ? '#dccdaa' : '#f1e6cd');
+  sec('outside', () => { R(180, 0, 54, LH, '#d0d6aa'); for (let i = 0; i < 60; i++) { const x = 182 + (rnd() * 50 | 0), y = rnd() * LH | 0; R(x, y, 1, 2, '#b3bd89'); R(x + 1, y + 1, 1, 1, '#b3bd89'); } });
+  R(0, 150, LW, 22, '#f2e7cd'); R(0, 149, LW, 1, '#d3c29c'); R(0, 172, LW, 1, '#d3c29c');
+  for (let i = 0; i < LW / 4; i++) R(rnd() * LW | 0, 152 + (rnd() * 18 | 0), 2, 1, '#e3d4b2');
+  sec('laptop', () => { // the post office
+    room(4, 14, 108, 28, 126, 78, 18, '#b9704e', '#96543a');
+    cubbies(8, 25, 5, 2);
+    for (let r = 0; r < 12; r++) [57, 66].forEach(x => R(x + (r >> 1), 46 + r, 7, 1, 'rgba(255,251,236,.4)')); // window light on the floor
+    R(55, 22, 18, 17, INK); R(56, 23, 16, 15, '#8f6a52'); R(58, 25, 12, 11, '#f6eeda'); R(63, 25, 2, 11, '#8f6a52'); R(58, 30, 12, 1, '#8f6a52'); R(59, 26, 2, 1, '#fffdf4'); R(60, 27, 2, 1, '#fffdf4');
+    R(79, 25, 28, 11, INK); R(80, 26, 26, 9, '#8f6a52'); R(83, 30, 20, 2, INK); R(83, 29, 20, 1, '#a98564');
+    R(80, 46, 26, 12, INK); R(81, 47, 24, 10, '#b98f66'); R(81, 47, 24, 2, '#d3ad82'); R(81, 52, 24, 1, '#96704f');
+    [83, 90, 97].forEach((x, i) => { R(x, 44 - i % 2, 7, 5, INK); R(x + 1, 45 - i % 2, 5, 3, '#fdf4df'); });
+    R(72, 107, 26, 25, '#c98f72'); R(74, 109, 22, 21, '#d9a98c'); R(76, 111, 18, 17, '#c98f72'); for (let x = 73; x < 98; x += 3) { R(x, 105, 1, 2, '#c98f72'); R(x, 132, 1, 2, '#c98f72'); }
+    table(34, 73, 32); letter(46, 74); letter(54, 76); letter(58, 73); R(38, 75, 5, 5, INK); R(39, 76, 3, 3, '#6a4334');
+    table(8, 112, 24); R(11, 114, 8, 6, INK); R(12, 115, 6, 4, '#5a4034'); R(13, 116, 4, 2, '#bf5a36'); R(21, 113, 8, 7, INK); R(22, 114, 6, 5, '#fdf4df'); R(24, 116, 3, 2, '#bf5a36');
+    R(101, 116, 8, 9, INK); R(102, 117, 6, 7, '#bf6c44'); R(102, 117, 6, 1, '#dd8f63'); bush(105, 111, 5);
+    R(97, 126, 15, 15, INK); R(98, 127, 13, 13, '#8f6a52'); R(100, 132, 9, 5, '#3b2a25'); R(101, 135, 7, 1, '#fdf4df'); // the reader hatch
+    for (let x = 98; x < 110; x += 4) { R(x, 127, 2, 3, '#f7ecd4'); R(x + 2, 127, 2, 3, '#bf5a36'); } R(110, 127, 1, 3, '#f7ecd4'); R(98, 130, 13, 1, INK);
+    R(39, 181, 28, 4, INK); R(40, 182, 26, 2, '#c9a57c'); R(42, 185, 2, 4, INK); R(62, 185, 2, 4, INK); R(39, 177, 28, 3, INK); R(40, 178, 26, 1, '#b08a62');
+    R(90, 177, 13, 12, INK); R(91, 178, 11, 10, '#c9a57c'); R(91, 178, 11, 2, '#e0c39c'); R(96, 178, 2, 10, '#bf5a36'); R(101, 182, 10, 8, INK); R(102, 183, 8, 6, '#b98f66'); R(102, 183, 8, 1, '#d3ad82');
+    bush(14, 182, 5);
+    if (asleep('laptop')) R(3, 13, 110, 128, 'rgba(59,42,37,.26)');
+  });
+  sec('server', () => { // a hut of lit pigeonholes
+    room(120, 34, 50, 26, 106, 136, 18, '#778e99', '#546772');
+    cubbies(124, 41, 5, 2, !asleep('server'));
+    R(123, 113, 13, 13, INK); R(124, 114, 11, 11, '#b98f66'); R(124, 114, 11, 2, '#d3ad82'); R(129, 116, 2, 9, '#96704f'); R(125, 106, 9, 8, INK); R(126, 107, 7, 6, '#c9a57c'); R(126, 107, 7, 1, '#e0c39c');
+    R(156, 64, 11, 19, INK); R(157, 65, 9, 17, '#778e99'); R(157, 65, 9, 2, '#a1b3ba'); [69, 73, 77].forEach(y => { R(158, y, 7, 3, '#546772'); R(159, y + 1, 1, 1, asleep('server') ? '#546772' : '#ebc96f'); });
+    bush(164, 184, 4);
+    if (asleep('server')) R(119, 33, 52, 108, 'rgba(59,42,37,.26)');
+  });
+  sec('outside', () => { // fence, gate posts, tree
+    for (let y = 3; y < LH; y += 9) if (y < 132 || y > 180) { R(176, y, 5, 8, INK); R(177, y + 1, 3, 6, '#b08a62'); R(177, y + 1, 1, 6, '#cfa97f'); }
+    R(178, 0, 1, 138, '#8f6a52'); R(178, 184, 1, 8, '#8f6a52');
+    [139, 172].forEach(y => { R(174, y, 9, 12, INK); R(175, y + 1, 7, 10, '#8f6a52'); R(175, y + 1, 7, 2, '#bf5a36'); R(175, y + 3, 2, 8, '#a98564'); });
+    R(208, 50, 8, 16, INK); R(209, 50, 6, 15, '#8f6a52'); R(209, 50, 2, 15, '#a98564'); R(204, 66, 16, 2, 'rgba(59,42,37,.16)');
+    disc(212, 36, 16, INK); disc(212, 36, 15, '#73814e'); disc(211, 35, 13, '#8f9c64'); disc(208, 32, 9, '#a9b57c'); disc(206, 29, 4, '#bcc691');
+    [[218, 42], [203, 44], [216, 27]].forEach(([x, y]) => { R(x, y, 2, 1, '#73814e'); R(x + 1, y + 1, 2, 1, '#73814e'); });
+    bush(188, 84, 4); bush(228, 182, 5); bush(189, 22, 4);
+    [[196, 70], [226, 84], [190, 186], [206, 180], [230, 150]].forEach(([x, y]) => { R(x, y, 2, 2, '#f7ecd4'); R(x + 2, y + 1, 1, 1, '#ebc96f'); });
+  });
+}
+
+// where residents stand: [x, y, letter-drop x, letter-drop y] per place, in hub order
+const SLOTS = {
+  laptop: [[30, 84, 56, 97], [92, 92, 79, 97], [48, 131, 62, 133], [80, 126, 94, 120], [66, 64, 78, 66], [16, 104, 30, 106], [100, 72, 88, 74], [66, 112, 54, 114]],
+  server: [[146, 106, 158, 108], [130, 74, 142, 76], [160, 134, 148, 136], [128, 134, 140, 136]], // no one stands straight below another's chip
+  outside: [[207, 164, 195, 164], [204, 112, 192, 114], [214, 84, 202, 86], [222, 186, 210, 188]],
+};
+function slot(place, i) { const L = SLOTS[place], s = L[i % L.length], k = (i / L.length | 0) * 7, o = shift[place]; return [s[0] + k + o, s[1] + k, s[2] + k + o, s[3] + k]; }
+const A = bare({}), LT = bare({}), boom = { v: 1 }, tweens = [], chipEls = bare({}), tagEls = bare({});
+let tick = 0, tickAcc = 0, dirty = true, raf = 0, last = 0, S = 3, onTick = () => {};
+const still = () => $('rm').checked;
+const frozen = () => !passEl.hidden && !passEl.classList.contains('stamped'); // the village stands still while you decide
+const boomTarget = () => ST.residents.some(r => r.pass) ? 0 : 1; // raised only while someone outside holds a live pass
+
+function sync() { // state -> world, with no animation
+  const has = p => ST.machines.some(m => m.id === p) || ST.residents.some(r => r.place === p);
+  show.server = has('server'); show.laptop = has('laptop') || !show.server;
+  shift.server = (show.laptop ? 116 : 0) - 116; shift.outside = (show.laptop ? 116 : 0) + (show.server ? 56 : 0) - 172;
+  LW = 234 + shift.outside;
+  const key = [show.laptop, show.server, ST.gate && ST.gate.on, ...ST.machines.map(m => m.id + m.awake)].join();
+  if (key !== bgKey) { bgKey = key; cv.width = LW; paintBg(); buildPills(); fit(); }
+  const placeOf = r => r.place === 'laptop' || r.place === 'server' ? r.place : 'outside';
+  const n = { laptop: 0, server: 0 }, free = [0, 1, 2, 3, 4, 5, 6, 7], oslot = {}, seen = {};
+  const out = ST.residents.filter(r => placeOf(r) === 'outside'), take = i => free.splice(free.indexOf(i), 1)[0];
+  out.filter(r => r.status === 'asleep').forEach(r => { oslot[r.id] = take(free.includes(1) ? 1 : free[0]); }); // sleepers sit by the mailbox
+  out.filter(r => r.status !== 'asleep').forEach(r => { oslot[r.id] = take(free[0]); });
+  ORDER = ST.residents.map(r => r.id);
+  // whoever is waiting for a pass, or holds a live one, stands at the gate
+  const gateQ = [...ST.waiting.map(w => w.holder), ...out.filter(r => r.pass).map(r => r.id)].filter((id, i, l) => l.indexOf(id) === i);
+  ST.residents.forEach((r, i) => {
+    const a = A[r.id] || (A[r.id] = { id: r.id, ph: i * 3 }), p = placeOf(r), q = gateQ.indexOf(r.id);
+    let s = p === 'outside' ? slot(p, oslot[r.id] || 0) : slot(p, n[p]++);
+    if (q >= 0 && p === 'outside') { const x = GATE_X + q * 14 + shift.outside; s = [x, 164, x - 12, 164]; }
+    const done = ST.recent.find(x => x.from === r.id || x.to === r.id);
+    Object.assign(a, { r, ch: RUNTIME[r.runtime] || 'recruit', pose: POSEKEY[r.status] || 'Idle', home: s,
+      refused: done && done.state === 'refused' && done.from === r.id && !r.pass && q < 0 ? done.reason || 'Turned away' : '' });
+    if (!a.busy) { a.x = s[0]; a.y = s[1]; }
+    if (r.status !== 'working') a.fast = false;
+    seen[r.id] = 1;
+  });
+  Object.keys(A).forEach(id => { if (!seen[id]) delete A[id]; });
+  if (!boom.anim) boom.v = boomTarget();
+  syncLetters(); syncChips(); dirty = true; kick();
+}
+function rest(t) { // where a letter in transit waits when nothing is moving it
+  const a = A[t.from], b = A[t.to];
+  if (t.kind === 'answer' && t.via_reader && show.laptop) return [104, 158, 'seal']; // held at the reader
+  if (t.kind === 'ask' && t.state === 'working' && b) return [b.home[2], b.home[3], 'open']; // being read
+  const o = a || b; return o ? [o.home[2], o.home[3], 'seal'] : null;
+}
+function syncLetters() {
+  const used = {}, live = {};
+  ST.transit.forEach((t, i) => {
+    const L = LT[t.ticket] || (LT[t.ticket] = { ph: i, kind: 'seal', off: true });
+    live[t.ticket] = 1; if (L.anim) return;
+    const p = rest(t); L.off = !p; if (!p) return;
+    const k = p[0] + ',' + p[1], c = used[k] = (used[k] || 0) + 1;
+    L.x = p[0] + (c - 1) * 8; L.y = p[1] + (c - 1) * 3; L.kind = p[2]; L.moving = false;
+  });
+  Object.keys(LT).forEach(k => { if (!live[k] && !LT[k].anim) delete LT[k]; });
+}
+
+// motion
+const easeIO = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const easeOutBack = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+function along(pts, u) { // point at fraction u of a polyline
+  const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), total = seg.reduce((a, b) => a + b, 0);
+  let d = Math.max(0, Math.min(1, u)) * total;
+  for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? d / seg[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; } d -= seg[i]; }
+}
+const lengthOf = pts => pts.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+function tween(o, to, ms, ease = easeIO) {
+  let w; const pr = new Promise(res => {
+    if (still() || ms <= 0) { Object.assign(o, to); dirty = true; kick(); return res(); }
+    const from = {}; for (const k in to) from[k] = o[k];
+    tweens.push(w = { o, from, to, ms, t: 0, ease, res }); kick();
+  });
+  pr.w = w; return pr;
+}
+function walk(o, pts, ms) { // move o along pts; o.moving drives the step frames
+  o.moving = true; const p = { u: 0 }, pr = tween(p, { u: 1 }, ms);
+  o.tw = pr.w; o.follow = () => { [o.x, o.y] = along(pts, p.u); };
+  return pr.then(() => { [o.x, o.y] = along(pts, 1); o.moving = false; dirty = true; });
+}
+const wait = ms => new Promise(res => still() ? res() : setTimeout(res, ms));
+const pause = ms => new Promise(res => setTimeout(res, ms));
+function route(a, b) { // sender's side -> its door -> the path -> the other door -> recipient's side
+  const pa = a.r.place, pb = b.r.place, s = [a.x + a.home[2] - a.home[0], a.y + a.home[3] - a.home[1]], e = [b.home[2], b.home[3]];
+  const door = p => DOOR[p] ? [[DOOR[p] + shift[p], 134], [DOOR[p] + shift[p], PATH_Y]] : [];
+  return pa === pb ? [s, e] : [s, ...door(pa), ...door(pb).reverse(), e];
+}
+function boomTo(v, delay, clunk) {
+  boom.anim = true; const run = boom.run = (boom.run || 0) + 1;
+  wait(Math.max(0, delay)).then(() => clunk ? tween(boom, { v: .84 }, 90).then(() => tween(boom, { v: 1 }, 170)) : tween(boom, { v }, 540, easeOutBack))
+    .then(() => { if (boom.run === run) { boom.anim = false; boom.v = boomTarget(); dirty = true; kick(); } });
+}
+function landLetter(L, run) {
+  L.kind = 'open'; L.wantOpen = false; dirty = true; kick();
+  pause(1800).then(() => { if (L.run === run) { L.anim = false; syncLetters(); dirty = true; kick(); } });
+}
+const EVENTS = { // the only things that start an animation
+  'letter.sent'(e) {
+    const a = A[e.from], b = A[e.to]; if (!a || !b) return;
+    const L = LT[e.ticket] || (LT[e.ticket] = { ph: 1 }), pts = route(a, b), run = L.run = (L.run || 0) + 1;
+    Object.assign(L, { kind: 'seal', anim: true, off: false, landed: false, wantOpen: false, x: pts[0][0], y: pts[0][1] });
+    walk(L, pts, Math.max(900, Math.min(2600, lengthOf(pts) * 26))).then(() => { if (L.run !== run) return; L.landed = true; if (L.wantOpen) landLetter(L, run); });
+  },
+  'letter.delivered'(e) {
+    let L = LT[e.ticket]; const b = A[e.to];
+    if (!L || !L.anim) { if (!b) return; L = LT[e.ticket] = Object.assign(L || { ph: 1 }, { anim: true, off: false, landed: true, x: b.home[2], y: b.home[3], run: (L && L.run || 0) + 1 }); }
+    if (L.landed) return landLetter(L, L.run);
+    L.wantOpen = true; const w = L.tw; if (w && w.t < 1 && (1 - w.t) * w.ms > 500) w.ms = 500 / (1 - w.t); // it has arrived: hurry the last steps
+  },
+  'pass.requested'(e) {
+    const a = A[e.holder]; if (!a || DOOR[a.r.place]) return;
+    const gx = GATE_X + shift.outside, ms = Math.max(700, Math.hypot(a.x - gx, a.y - 164) * 30), run = a.run = (a.run || 0) + 1, down = boom.v > .5;
+    a.busy = true;
+    walk(a, [[a.x, a.y], [gx, 164]], ms).then(() => { if (a.run !== run) return; a.busy = false; a.x = a.home[0]; a.y = a.home[1]; dirty = true; });
+    boomTo(1, ms - (down ? 200 : 600), down);
+  },
+  'pass.granted'() { boomTo(0, 0); },
+  'pass.expired'() { boomTo(1, 0); },
+  'pass.denied'(e) { // the letter comes back stamped; its holder takes it and steps away from the gate
+    const a = A[e.holder]; if (!a) return;
+    const run = a.run = (a.run || 0) + 1, k = 'deny:' + e.pass, L = LT[k] = { anim: true, kind: 'no', x: 178 + shift.outside, y: 164, ph: 0 };
+    a.busy = true;
+    tween(L, { x: a.x - 12 }, 380).then(() => wait(500)).then(() => { delete LT[k]; if (a.run === run) return walk(a, [[a.x, a.y], [a.home[0], a.home[1]]], 900); })
+      .then(() => { if (a.run === run) { a.busy = false; a.x = a.home[0]; a.y = a.home[1]; syncChips(); dirty = true; kick(); } });
+  },
+  'worker.started'(e) { const a = A[e.resident]; if (a) { a.fast = true; syncChips(); } },
+  'worker.finished'(e) { const a = A[e.resident]; if (a) { a.fast = false; syncChips(); } },
+};
+function clearMotion() { tweens.length = 0; boom.anim = false; Object.values(A).forEach(a => { a.busy = a.moving = a.fast = false; a.run = (a.run || 0) + 1; }); Object.keys(LT).forEach(k => { delete LT[k]; }); }
+
+function frameOf(a) {
+  const t = tick + a.ph, pose = a.moving ? 'Carrying' : a.pose;
+  if (pose === 'Working') return (a.fast ? tick : tick >> 1) & 1;
+  if (pose === 'Carrying') return a.moving ? tick & 1 : 2 + ((t >> 2) & 1);
+  if (pose === 'Blocked') return (t >> 1) & 1;
+  return (t >> 2) & 1;
+}
+const blinkOf = a => !frozen() && a.pose !== 'Asleep' && a.pose !== 'Blocked' && (tick + a.ph * 7) % 23 === 0;
+
+function draw() {
+  cx.imageSmoothingEnabled = false; cx.drawImage(bg, 0, 0);
+  const so = shift.outside;
+  cx.fillStyle = 'rgba(59,42,37,.16)'; cx.fillRect(219 + so, 114, 12, 2);
+  paint(cx, ST.residents.some(r => r.mail_waiting > 0) ? MAILBOX : MAILBOX_DOWN, MBPAL, 218 + so, 99); // flag up while mail waits
+  // boom gate: a striped pole seen from above-front; raised it stands up, lowered it lies across the path
+  const tip = Math.round(148 + (boom.v < .5 ? -24 * (1 - boom.v * 2) : 24 * (boom.v * 2 - 1))), y0 = Math.min(148, tip), len = Math.abs(tip - 148) + 2;
+  cx.fillStyle = INK; cx.fillRect(176 + so, y0 - 1, 5, len + 2);
+  for (let y = 0; y < len; y++) { cx.fillStyle = ((y0 + y) >> 2) & 1 ? '#bf5a36' : '#f7ecd4'; cx.fillRect(177 + so, y0 + y, 3, 1); }
+  cx.fillStyle = INK; cx.fillRect(175 + so, 144, 7, 7); cx.fillStyle = '#ebc96f'; cx.fillRect(177 + so, 146, 3, 3);
+  const actors = ORDER.map(id => A[id]).filter(Boolean);
+  const list = [...actors, ...Object.values(LT).filter(L => !L.off), ...actors.filter(a => a.refused && !a.busy).map(a => ({ kind: 'no', x: a.x - 12, y: a.y }))].sort((p, q) => p.y - q.y);
+  for (const o of list) {
+    const x = Math.round(o.x), y = Math.round(o.y);
+    if (o.id) { drawActor(cx, o.ch, o.moving ? 'Carrying' : o.pose, frameOf(o), x, y, 1, blinkOf(o)); continue; }
+    const name = o.kind === 'open' ? 'letterOpen' : o.kind === 'no' ? 'letterNo' : o.moving && (tick + o.ph) & 1 ? 'letterB' : 'letterA';
+    cx.fillStyle = 'rgba(59,42,37,.16)'; cx.fillRect(x - 5, y - 1, 10, 2);
+    drawProp(cx, name, x - 5, y - PROP[name].length + (o.kind === 'seal' ? 1 : 0), 1);
+  }
+  placeChips();
+}
+
+// chips, pills and tags live in the DOM so they stay sharp, selectable and focusable
+const PILLS = [['Laptop', 5, 4, 'laptop', 1], ['Sorting room', 8, 17, 'laptop'], ['Outbox', 82, 17, 'laptop'], ['Approvals desk', 7, 104, 'laptop'], ['Reader', 97, 142.5, 'laptop'],
+  ['Home server', 120, 24, 'server', 1], ['Outside', 184, 4, 'outside', 1], ['Gate', 184, 176, 'outside']];
+function buildPills() {
+  pillEls.forEach(e => e.remove());
+  pillEls = PILLS.filter(p => show[p[3]]).map(([t, x, y, sec, place]) => {
+    const m = ST.machines.find(m => m.id === sec), text = place && m && !m.awake ? t + ' · asleep' : t === 'Gate' && ST.gate && ST.gate.on === false ? 'Gate · closed' : t;
+    const e = el('span', 'pill' + (place ? ' place' : ''), text); e.dataset.x = x + shift[sec]; e.dataset.y = y; sceneEl.append(e); return e;
+  });
+}
+function syncChips() {
+  ORDER.forEach(id => {
+    const a = A[id]; let e = chipEls[id], t = tagEls[id];
+    if (!e) { e = chipEls[id] = el('button', 'chip'); e.type = 'button'; e.dataset.id = id; sceneEl.append(e); }
+    fillChip(e, a.r); e.classList.toggle('hot', !!a.fast);
+    if (a.refused && !t) { t = tagEls[id] = el('span', 'tag'); sceneEl.append(t); }
+    if (t) { t.textContent = a.refused; t.hidden = !a.refused || !!a.busy; }
+  });
+  [chipEls, tagEls].forEach(m => Object.keys(m).forEach(id => { if (!A[id]) { m[id].remove(); delete m[id]; } }));
+}
+function placeChips() { // all reads, then all writes; a chip behind a nearer one steps up instead of covering it
+  const placed = [], hit = c => placed.find(p => Math.abs(p.x - c.x) < (p.w + c.w) / 2 + 2 && Math.abs(p.y - c.y) < (p.h + c.h) / 2 + 2);
+  ORDER.filter(id => A[id] && chipEls[id]).map(id => {
+    const a = A[id], e = chipEls[id];
+    return { a, e, t: tagEls[id], x: Math.round(a.x) * S, y: (Math.round(a.y) - (a.pose === 'Asleep' && !a.moving ? 22 : 26)) * S - 4, w: e.offsetWidth, h: e.offsetHeight };
+  }).sort((p, q) => q.a.y - p.a.y).forEach(c => {
+    for (let p, i = 0; i < 8 && (p = hit(c)); i++) c.y = p.y - p.h - 4;
+    placed.push(c); c.e.style.left = c.x + 'px'; c.e.style.top = c.y + 'px';
+    if (c.t) { c.t.style.left = (Math.round(c.a.x) - 4) * S + 'px'; c.t.style.top = (Math.round(c.a.y) + 3) * S + 'px'; }
+  });
+}
+function fit() {
+  const st = $('stage'); if (!st.clientWidth) return;
+  S = Math.max(1, Math.floor(Math.min(st.clientWidth / LW, (innerHeight - 72) / LH)));
+  sceneEl.style.width = LW * S + 'px'; sceneEl.style.height = LH * S + 'px';
+  pillEls.forEach(e => { e.style.left = e.dataset.x * S + 'px'; e.style.top = e.dataset.y * S + 'px'; });
+  dirty = true; kick();
+}
+
+// the loop: redraws only when a frame flips or something moved a whole pixel; stops when hidden
+function loop(t) {
+  raf = requestAnimationFrame(loop);
+  const dt = Math.min(60, t - last); last = t;
+  if (!frozen() && !still()) { tickAcc += dt; if (tickAcc >= 260) { tickAcc = 0; tick++; dirty = true; onTick(); } }
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const w = tweens[i]; w.t = Math.min(1, w.t + dt / w.ms); const e = w.ease(w.t);
+    for (const k in w.to) w.o[k] = w.from[k] + (w.to[k] - w.from[k]) * e;
+    dirty = true; if (w.t >= 1) { tweens.splice(i, 1); w.res(); }
+  }
+  [...Object.values(A), ...Object.values(LT)].forEach(o => o.moving && o.follow && o.follow());
+  if (dirty) { dirty = false; if ($('stage').clientWidth) draw(); }
+  if (still() && !tweens.length) { cancelAnimationFrame(raf); raf = 0; }
+}
+function kick() { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else kick(); });
+addEventListener('resize', fit);
+
+// ---------- app: the panel and the dialogs, rendered from hub state ----------
+const sheetEl = $('sheet'), hc = $('hc'), holdBtn = $('hold');
+const HINT = 'Press and hold Stamp pass for one second (stands in for Touch ID). Esc turns away.';
+const PLACE = bare({ laptop: 'Laptop', server: 'Home server', outside: 'Outside' });
+const MICON = bare({ laptop: 'M2 2h8v6H2zM3 3v4h6V3zM0 9h12v1H0z', server: 'M1 1h10v4H1zM2 2v2h8V2zM1 7h10v4H1zM2 8v2h8V8z' });
+let MODE = 'probing', card = null, acting = '', freshLeft = false, lastFocus = null, holdT = 0, toastT = 0, sheetRun = 0;
+
+const res = id => ST.residents.find(r => r.id === id), nameOf = id => (res(id) || {}).name || id || '';
+const chOf = id => { const r = res(id); return r && RUNTIME[r.runtime] || 'recruit'; };
+const two = n => String(n).padStart(2, '0');
+const hm = t => { const d = new Date(t); return isNaN(d) ? '' : two(d.getHours()) + ':' + two(d.getMinutes()); };
+const hms = t => hm(t) && hm(t) + ':' + two(new Date(t).getSeconds());
+const exact = n => (Number(n) || 0).toLocaleString('en-US') + ' B';
+const kb = n => { n = Number(n) || 0; const k = n / 1024; return n < 1024 ? exact(n) : k < 1024 ? (Number.isInteger(k) || k >= 100 ? Math.round(k) : k.toFixed(1)) + ' KB' : (k / 1024).toFixed(1) + ' MB'; };
+const fmt = s => `${s / 3600 | 0}:${two(s / 60 % 60 | 0)}:${two(s % 60)}`;
+const canvas = cls => el('canvas', cls);
+function button(cls, fn, ...kids) { const b = el('button', cls, ...kids); b.type = 'button'; b.addEventListener('click', fn); return b; }
+function mini(c, ch, pose, frame, blink) { c.width = 26; c.height = 30; drawActor(c.getContext('2d'), ch, pose, frame || 0, 10, 28, 1, blink); }
+function face(c, ch, asleep) { c.width = 20; c.height = 17; c.getContext('2d').drawImage(sprite(ch, 'Idle', 0, asleep), 0, 4, 20, 17, 0, 0, 20, 17); }
+function env(c, name) { const m = PROP[name].slice(0, 10); c.width = 10; c.height = m.length; c.style.height = m.length * 2 + 'px'; paint(c.getContext('2d'), m, FIXED, 0, 0); return c; }
+
+function renderHead() {
+  $('machines').replaceChildren(...ST.machines.map(m => {
+    const t = document.createElement('template');
+    t.innerHTML = `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${MICON[m.id] || MICON.server}"/></svg>`;
+    return el('span', 'mchip', t.content.firstChild, `${m.name || PLACE[m.id] || m.id} · ${m.awake ? 'awake' : 'asleep'}`);
+  }));
+  $('reset').hidden = MODE !== 'demo';
+}
+function renderWait() {
+  const h = el('h2', '', `Waiting for you (${ST.waiting.length})`);
+  if (MODE === 'demo' && !ST.waiting.length) { const b = button('quiet', () => GTTT.demo.replay(), 'Replay request'); b.id = 'replay'; h.append(b); }
+  const rows = ST.waiting.map(w => {
+    const c = canvas(); c.width = 44; c.height = 30; const g = c.getContext('2d');
+    drawActor(g, chOf(w.holder), 'Blocked', 0, 10, 28, 1); drawActor(g, chOf(w.recipient), 'Idle', 0, 33, 28, 1);
+    const b = button('row req', () => showPass(w.pass), c, el('b', '', w.title || ''), el('span', 'go', 'Review'), el('span', 'm', w.route || ''), el('span', 'm t', `${hm(w.at)} · the gate is down`));
+    b.dataset.k = 'w:' + w.pass; return b;
+  });
+  $('wait').replaceChildren(h, ...(rows.length ? rows : [el('p', 'none', 'Nothing is waiting.')]));
+}
+function ticketRow(t, kind) {
+  const line = t.line || `${nameOf(t.from)} → ${nameOf(t.to)}`, done = kind === 'd';
+  const sub = done ? [hm(t.at), t.state, t.reason && !line.includes(t.reason) ? t.reason : ''].filter(Boolean).join(' · ') : t.subject && !line.includes(t.subject) ? 'Thread: ' + t.subject : '';
+  const b = button('row tr', () => openThread(t.ticket, t.subject || line), env(canvas(), !done ? 'letterA' : t.state === 'refused' ? 'letterNo' : 'letterOpen'), el('span', '', line), sub ? el('span', 'm', sub) : null);
+  b.dataset.k = kind + ':' + t.ticket; return b;
+}
+function renderTransit() {
+  $('transit').replaceChildren(el('h2', '', `In transit (${ST.transit.length})`), ...(ST.transit.length ? ST.transit.map(t => ticketRow(t, 't')) : [el('p', 'none', 'Nothing is in transit.')]));
+  const s = $('recent'); s.hidden = !ST.recent.length;
+  s.replaceChildren(...(s.hidden ? [] : [el('h2', '', `Recently finished (${ST.recent.length})`), ...ST.recent.slice(0, 5).map(t => ticketRow(t, 'd'))]));
+}
+function renderRes() {
+  const h = el('h2', '', `Residents (${ST.residents.length})`);
+  if (ST.residents.length) { const b = button('quiet', () => openCast(), 'Cast sheet'); b.id = 'castBtn'; h.append(b); }
+  const rows = ST.residents.map(r => {
+    const c = canvas(); face(c, chOf(r.id), r.status === 'asleep');
+    const left = r.pass ? el('span', 'left') : el('i'); if (r.pass) left.dataset.exp = r.pass.expires_at;
+    const b = button('row res', () => openCast(r.id), c,
+      el('span', '', el('span', 'nm', r.name || r.id), el('span', 'pl', (PLACE[r.place] || r.place || '') + (r.mail_waiting > 0 ? ` · mail waiting: ${r.mail_waiting}` : '')), el('br'), el('span', 'm', r.label || r.assistant || '')),
+      left, stateChip(r));
+    b.dataset.k = 'r:' + r.id; return b;
+  });
+  $('res').replaceChildren(h, ...(rows.length ? rows : [el('p', 'none', MODE === 'signin' ? 'Sign in to see who lives here.' : 'No residents yet.')]));
+  tickPass();
+}
+function tickPass() { // "Pass · 1:59:58", on the hub's clock
+  document.querySelectorAll('.left[data-exp]').forEach(e => { e.textContent = 'Pass · ' + fmt(Math.max(0, Math.round((Date.parse(e.dataset.exp) - GTTT.now()) / 1000))); });
+}
+function renderLeft() {
+  const L = ST.left_today || EMPTY.left_today, items = L.items || [];
+  const rows = items.map((it, i) => el('div', 'row out' + (freshLeft && !i ? ' new' : ''),
+    [hm(it.at), 'to ' + nameOf(it.to), kb(it.bytes), it.what || it.kind, it.scrubbed && it.scrubbed.length ? it.scrubbed.length + ' scrubbed' : ''].filter(Boolean).join(' · ')));
+  $('left').replaceChildren(el('h2', '', `Left this machine today (${L.count || 0} · ${kb(L.bytes)})`), ...(rows.length ? rows : [el('p', 'none', 'Nothing has left this machine today.')]));
+  freshLeft = false;
+}
+function renderStrip() {
+  $('strip').replaceChildren(...ST.residents.map(r => {
+    const c = canvas('live'), chip = el('button', 'chip'); c.dataset.id = chip.dataset.id = r.id; chip.type = 'button'; fillChip(chip, r);
+    return el('div', 'cell', c, chip);
+  }));
+  $('strip').hidden = !ST.residents.length;
+}
+function paintLive() {
+  document.querySelectorAll('canvas.live').forEach(c => { const a = A[c.dataset.id]; if (a && c.offsetParent) mini(c, a.ch, a.pose, frameOf(a), blinkOf(a)); });
+}
+onTick = paintLive;
+function renderAll() { // keep keyboard focus on the same row across a re-render
+  const k = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k;
+  renderHead(); renderWait(); renderTransit(); renderRes(); renderLeft(); renderStrip(); paintLive();
+  if (k) { const e = [...document.querySelectorAll('[data-k]')].find(e => e.dataset.k === k); if (e) e.focus({ preventScroll: true }); }
+}
+
+// hover card
+function showCard(elm) {
+  const r = res(elm.dataset.id); if (!r) return;
+  const c = canvas(), act = r.last_activity;
+  hc.replaceChildren(c, el('div', 'nm', r.name || r.id), el('div', '', r.label || r.assistant || ''), el('div', 'm', PLACE[r.place] || r.place || ''), el('div', '', stateChip(r)),
+    el('div', 'm', act ? [act.text, hm(act.at)].filter(Boolean).join(' · ') : 'No activity yet'));
+  mini(c, chOf(r.id), POSEKEY[r.status] || 'Idle', 0); hc.hidden = false;
+  const b = elm.getBoundingClientRect(), inScene = elm.parentNode === sceneEl, h = hc.offsetHeight;
+  let y = b.bottom + (inScene ? 27 * S + 10 : 8); if (y + h > innerHeight - 8) y = b.top - h - 10;
+  hc.style.left = Math.max(8, Math.min(innerWidth - 276, b.left + b.width / 2 - 134)) + 'px'; hc.style.top = Math.max(8, y) + 'px';
+}
+const hideCard = () => { hc.hidden = true; };
+['mouseover', 'focusin'].forEach(ev => document.addEventListener(ev, e => { const c = e.target.closest && e.target.closest('.chip[data-id]'); if (c) showCard(c); }));
+['mouseout', 'focusout'].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest('.chip[data-id]')) hideCard(); }));
+sceneEl.addEventListener('mousemove', e => { // the sprite itself is a hover target too
+  if (e.target !== cv) return;
+  const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / S, y = (e.clientY - b.top) / S;
+  const id = ORDER.find(i => A[i] && Math.abs(x - A[i].x) < 10 && y < A[i].y + 1 && y > A[i].y - 26);
+  if (id) showCard(chipEls[id]); else hideCard();
+});
+sceneEl.addEventListener('mouseleave', hideCard);
+
+// dialogs
+function openDlg(d) { if (passEl.hidden && sheetEl.hidden) lastFocus = document.activeElement; hideCard(); $('scrim').hidden = false; d.hidden = false; appEl.inert = true; d.scrollTop = 0; d.focus(); dirty = true; kick(); }
+function closeDlg(d) {
+  if (d.hidden) return; d.hidden = true; $('scrim').hidden = true; appEl.inert = false; dirty = true; kick();
+  const k = lastFocus && lastFocus.dataset && lastFocus.dataset.k, back = document.contains(lastFocus) ? lastFocus : k && [...document.querySelectorAll('[data-k]')].find(e => e.dataset.k === k);
+  (back || document.querySelector('.panel button') || document.body).focus({ preventScroll: true });
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 6000); }
+function sheetHead(title, sub) { const h = el('h2', '', title); h.id = 'sheetT'; return el('header', '', el('div', '', h, el('p', 'm', sub)), button('x', () => closeDlg(sheetEl), 'Close')); }
+
+function openThread(ticket, title) { // the plain-text transcript, one click from any row
+  const head = sheetHead(title || 'Transcript', 'Plain-text transcript'), body = el('div', 'log', el('p', 'none', 'Opening…')), run = ++sheetRun;
+  sheetEl.className = 'dlg sheet'; sheetEl.replaceChildren(head, body); openDlg(sheetEl);
+  GTTT.thread(ticket).then(t => {
+    if (run !== sheetRun || sheetEl.hidden) return;
+    if (t.subject) head.querySelector('h2').textContent = t.subject;
+    head.querySelector('.m').textContent = [t.state, 'plain-text transcript'].filter(Boolean).join(' · ');
+    const rows = (t.lines || []).map(l => el('div', 'e',
+      el('div', 'h', el('span', 'tm', hms(l.at)), el('span', '', l.who || ''), el('span', '', l.kind || ''), l.tainted ? el('span', 'tg', 'tainted') : null),
+      el('div', 'b', l.text || '', l.detail ? el('em', '', '\n' + l.detail) : null)));
+    const s = t.summary;
+    if (s) rows.push(el('div', 'e', el('div', 'h', el('span', 'tm', 'summary'), el('span', '', 'what the reader delivered')),
+      el('div', 'b', el('em', '', 'answer: '), `"${s.answer || ''}"\n`, el('em', '', 'facts:  '), (s.facts || []).map(f => `"${f}"`).join('\n        ') + '\n', el('em', '', 'unsure: '), s.unsure ? 'yes' : 'no')));
+    body.replaceChildren(...(rows.length ? rows : [el('p', 'none', 'This thread has no lines yet.')]));
+    if (!t.raw) return;
+    const flagged = (t.raw.flagged || []).map(x => String(x).trim()), raw = el('div', 'raw', el('div', 'lbl', `Raw reply · ${exact(t.raw.bytes)} · only you see this`));
+    String(t.raw.text || '').split('\n').forEach(line => {
+      if (flagged.includes(line.trim())) raw.append(el('mark', '', line), el('span', 'note', t.raw.note || 'The reader flagged this line.')); else raw.append(line + '\n');
+    });
+    raw.id = 'raw'; raw.hidden = true;
+    const b = button('rawbtn', () => { raw.hidden = !raw.hidden; b.setAttribute('aria-expanded', String(!raw.hidden)); b.textContent = (raw.hidden ? 'Show' : 'Hide') + ' raw reply (only you see this)'; }, 'Show raw reply (only you see this)');
+    b.id = 'rawBtn'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'raw');
+    sheetEl.append(b, raw);
+  }, err => { if (run === sheetRun) body.replaceChildren(el('p', 'none', (err && err.message) || 'This thread could not be opened.')); });
+}
+function openCast(sel) {
+  const board = el('div', 'board', ...ST.residents.map(r => {
+    const ch = chOf(r.id), big = canvas('big live'), chip = el('span', 'chip'); big.dataset.id = r.id; fillChip(chip, r);
+    const five = el('div', 'five', ...STATES.map(s => { const c = canvas(); mini(c, ch, s, s === 'Carrying' ? 2 : 0); return el('figure', '', c, el('figcaption', '', s)); }));
+    return el('div', 'card' + (r.id === sel ? ' sel' : ''), chip, big, el('div', 'nm', r.name || r.id), el('div', 'm', r.label || r.assistant || '', el('br'), PLACE[r.place] || r.place || ''), five);
+  }));
+  sheetEl.className = 'dlg sheet wide'; sheetEl.style.setProperty('--n', Math.min(6, ST.residents.length));
+  sheetEl.replaceChildren(sheetHead('The residents', 'One shared body, told apart by headgear and cloth. The chip is the status line; the pose says the same thing without colour.'), board);
+  openDlg(sheetEl); paintLive();
+}
+
+// the pass card: opens only when you pick a waiting row
+function showPass(passId) {
+  const w = ST.waiting.find(x => x.pass === passId); if (!w) return;
+  const g = w.grant || {}, who = `${nameOf(w.holder)} → ${nameOf(w.recipient)}`, h = res(w.holder) || {};
+  card = w; acting = ''; clearTimeout(holdT); holdT = 0;
+  passEl.classList.remove('stamped'); $('seal').classList.remove('on'); holdBtn.classList.remove('on'); $('passErr').hidden = true; $('holdHint').textContent = HINT;
+  $('passSc').replaceChildren(icon(POSEKEY[h.status]), el('span', '', `${nameOf(w.holder)} · ${h.status_text || ''}`));
+  $('passKick').textContent = `Pass request · ${hm(w.at)}` + (w.expires_at ? ` · lapses unanswered at ${hm(w.expires_at)}` : '');
+  $('passT').textContent = w.title || who; $('passRoute').textContent = w.route || ''; $('passQ').textContent = w.question || ''; $('passPromise').textContent = w.promise || '';
+  $('passGrant').textContent = [who + ' only', g.hours != null && `expires in ${g.hours} ${g.hours === 1 ? 'hour' : 'hours'}`, g.asks != null && `up to ${g.asks} asks`, g.bytes != null && `up to ${kb(g.bytes)}`].filter(Boolean).join(' · ');
+  $('sealA').textContent = who.toUpperCase(); $('sealB').textContent = [g.hours != null && g.hours + ' H', g.asks != null && g.asks + ' ASKS', g.bytes != null && kb(g.bytes)].filter(Boolean).join(' · ').toUpperCase();
+  mini($('pwA'), chOf(w.holder), 'Blocked', 0); mini($('pwB'), chOf(w.recipient), 'Idle', 0);
+  openDlg(passEl); // focus lands on the card itself: neither action is pre-selected
+  ['sealA', 'sealB'].forEach(id => { const t = $(id); t.removeAttribute('textLength'); if (t.getComputedTextLength() > 104) t.setAttribute('textLength', 104); });
+}
+function closePass() { card = null; acting = ''; closeDlg(passEl); }
+function decide(kind) { // 'stamp' after the hold, 'deny' from the button or Escape
+  if (!card || acting) return;
+  const id = card.pass; acting = kind; $('passErr').hidden = true;
+  GTTT[kind](id).then(() => {
+    if (kind === 'deny') return closePass();
+    passEl.classList.add('stamped'); $('seal').classList.add('on'); dirty = true; kick();
+    setTimeout(() => { if (card && card.pass === id) closePass(); }, 800);
+  }, err => {
+    const msg = err && err.message; acting = ''; holdBtn.classList.remove('on');
+    if (!ST.waiting.some(w => w.pass === id)) { closePass(); return toast(msg || 'That request is no longer waiting.'); }
+    $('passErr').textContent = msg || 'The hub did not accept that. Nothing has changed.'; $('passErr').hidden = false;
+  });
+}
+// press and hold to stamp: one second, with visible progress; a short press does nothing
+function holdStart(e) { if (holdT || acting || passEl.classList.contains('stamped')) return; if (e) e.preventDefault(); holdBtn.classList.add('on'); holdBtn.focus(); holdT = setTimeout(() => { holdT = 0; decide('stamp'); }, 1000); }
+function holdEnd() { if (!holdT) return; clearTimeout(holdT); holdT = 0; holdBtn.classList.remove('on'); $('holdHint').textContent = 'Keep holding for the full second to stamp. Esc turns away.'; }
+holdBtn.addEventListener('pointerdown', holdStart);
+['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(ev => holdBtn.addEventListener(ev, holdEnd));
+holdBtn.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) holdStart(e); else if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); });
+holdBtn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') holdEnd(); });
+holdBtn.addEventListener('contextmenu', e => e.preventDefault());
+$('deny').addEventListener('click', () => decide('deny'));
+$('passThread').addEventListener('click', () => { const w = card; if (!w || acting) return; closePass(); openThread(w.ticket, w.title); });
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!passEl.hidden) { clearTimeout(holdT); holdT = 0; holdBtn.classList.remove('on'); decide('deny'); } else closeDlg(sheetEl);
+});
+$('scrim').addEventListener('click', () => closeDlg(sheetEl));
+$('reset').addEventListener('click', () => { clearMotion(); hideCard(); GTTT.demo.reset(); });
+[['vScene', false], ['vList', true]].forEach(([id, list]) => $(id).addEventListener('click', () => {
+  appEl.classList.toggle('list', list); $('vList').setAttribute('aria-pressed', String(list)); $('vScene').setAttribute('aria-pressed', String(!list)); fit();
+}));
+$('rm').addEventListener('change', () => { document.body.classList.toggle('still', still()); tick = 0; paintLive(); dirty = true; kick(); });
+setInterval(tickPass, 1000);
+
+// start: an empty stage until the hub (or the demo) speaks
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('rm').checked = true; document.body.classList.add('still'); }
+env($('logo'), 'letterA'); $('logo').style.height = '';
+sync(); renderAll(); fit();
+if (document.fonts) document.fonts.ready.then(fit);
+GTTT.connect({
+  onMode(m) { MODE = m; renderAll(); },
+  onState(s) {
+    ST = Object.assign({}, EMPTY, s); sync(); renderAll();
+    if (card && !acting && !ST.waiting.some(w => w.pass === card.pass)) { closePass(); toast('That request is no longer waiting.'); }
+  },
+  onEvent(e) { if (e.type === 'egress') freshLeft = true; const f = EVENTS[e.type]; if (f && !document.hidden) f(e); },
+});
+</script>
+</body>
+</html>

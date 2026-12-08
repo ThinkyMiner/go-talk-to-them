@@ -1,0 +1,24 @@
+{
+  "name": "gttt",
+  "version": "0.1.0",
+  "description": "A local-first post office for your AI assistants",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "gttt": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
