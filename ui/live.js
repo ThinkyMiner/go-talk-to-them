@@ -15,6 +15,15 @@
      GTTT.stamp(passId)    approve a pass request (call it after your one-second press-and-hold)
      GTTT.deny(passId)     turn it away
      GTTT.thread(ticketId) the plain-text transcript of a ticket's thread
+     GTTT.ask(to, question, thread?)   you ask a resident (id or name); pass a thread to continue it, or to
+                                       step into any thread. Resolves to { status, ticket, thread }.
+     GTTT.reply(ticket, answer)        you answer a letter addressed to you (to: 'you@local' in transit)
+     GTTT.addFolder(path, runtime?, outside?)  a repository joins the roster; outside: ChatGPT may ask it too
+   GTTT.subscribe(fn) calls fn(state) on every state, alongside the theme (talk.js uses it).
+   GTTT.card(residentId, anchorEl) (from talk.js) opens that resident's card beside anchorEl: Talk to it, and
+   Open its web app. Call it when someone clicks a character.
+   ui/talk.js draws the Talk panel for every theme; a theme only loads it after this file.
+   'you@local' is a resident (runtime 'you', name 'You'): the person at Mission Control.
    Demo mode only: GTTT.demo.reset(), GTTT.demo.replay() (re-sends the pass request).
    GTTT.now() is the clock to use for countdowns and "ago" (the demo runs on its own clock).
 
@@ -33,10 +42,13 @@
        place: 'laptop' | 'server' | 'outside',
        reach: 'summon' | 'mailbox',
        status: 'idle' | 'working' | 'carrying' | 'blocked' | 'asleep',
-       status_text,                       // the word for the chip
+       status_text,                       // the word for the chip; 'Needs setup' when needs is set
+       needs: null | string,              // why it cannot answer yet (a login, a key, a model, a folder that is gone);
+                                          // while idle it then shows as 'asleep', and gttt refuses asks to it at once
        mail_waiting,                      // letters waiting for a mailbox resident
        pass: null | { expires_at },       // an outside resident's live pass
-       last_activity: null | { at, text }
+       last_activity: null | { at, text },
+       web: null | { url, label }         // its own web app ('ChatGPT', https://chatgpt.com); null if it has none
      }],
      waiting: [{                          // pass requests, newest first
        pass, ticket, holder, recipient,   // resident ids
@@ -50,7 +62,17 @@
      transit: [{ ticket, thread, from, to, kind: 'ask' | 'answer', state, reason, tainted,
                  via_reader, subject, line, at }],
      recent: [{ ticket, thread, from, to, state, reason, subject, line, at }],   // finished, newest first
-     left_today: { count, bytes, items: [{ at, to, bytes, kind, what, scrubbed }] }
+     left_today: { count, bytes, items: [{ at, to, bytes, kind, what, scrubbed }] },
+     assistants: [{                       // every assistant gttt knows, on the same footing, for the person to choose
+       id, label, name, where: 'local' | 'outside',
+       installed: true | false | null,    // null for outside assistants
+       worker,                            // answers from a fresh read-only copy of a folder
+       mailbox,                           // otherwise its own sessions answer from its mailbox
+       why: null | string,                // why it has no worker, in words for its card
+       needs: null | string,              // what the person must still do before its worker can answer: a setting,
+                                          // or what its last run or gttt doctor said (a login, an expired key, a model)
+       web: null | { url, label }
+     }]
    }
 
    Thread: { ticket, thread, subject, state,
@@ -82,7 +104,8 @@
   function noop() {}
 
   function setMode(m) { mode = m; GTTT.mode = m; handlers.onMode(m); if (m === 'signin') signinNotice(); }
-  function emitState(s) { state = s; handlers.onState(s); }
+  var subscribers = [];
+  function emitState(s) { state = s; handlers.onState(s); subscribers.forEach(function (f) { f(s); }); }
   function emitEvent(e) { handlers.onEvent(e); }
 
   // ---- live: a hub serves this page ----
@@ -99,11 +122,11 @@
     };
   }
 
-  function call(method, path) {
+  function call(method, path, body) {
     return fetch(path, {
       method: method, credentials: 'same-origin',
       headers: method === 'POST' ? { 'content-type': 'application/json' } : {},
-      body: method === 'POST' ? '{}' : undefined
+      body: method === 'POST' ? JSON.stringify(body || {}) : undefined
     }).then(function (r) {
       return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; });
     });
@@ -129,13 +152,14 @@
     var seq = 0, timers = [];
     function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
 
-    var CAST = [
-      ['claude@payments-api', 'Pip', 'claude-code', 'Claude Code', 'payments-api', 'laptop', 'summon'],
-      ['codex@payments-api', 'Marlow', 'codex', 'Codex', 'payments-api', 'laptop', 'summon'],
-      ['gemini@web-app', 'Juno', 'gemini', 'Gemini CLI', 'web-app', 'laptop', 'summon'],
-      ['hermes', 'Otis', 'hermes', 'Hermes', null, 'server', 'summon'],
-      ['chatgpt', 'Wren', 'chatgpt', 'ChatGPT', null, 'outside', 'mailbox'],
-      ['grok', 'Tavi', 'grok', 'Grok', null, 'outside', 'mailbox']
+    var CAST = [   // web apps as in src/runtimes.ts
+      ['claude@payments-api', 'Pip', 'claude-code', 'Claude Code', 'payments-api', 'laptop', 'summon', ['https://claude.ai/code', 'Claude Code on the web']],
+      ['codex@payments-api', 'Marlow', 'codex', 'Codex', 'payments-api', 'laptop', 'summon', ['https://chatgpt.com/codex', 'Codex on the web']],
+      ['gemini@web-app', 'Juno', 'gemini', 'Gemini CLI', 'web-app', 'laptop', 'summon', ['https://gemini.google.com', 'Gemini']],
+      ['hermes', 'Otis', 'hermes', 'Hermes', null, 'server', 'summon', null],
+      ['chatgpt', 'Wren', 'chatgpt', 'ChatGPT', null, 'outside', 'mailbox', ['https://chatgpt.com', 'ChatGPT']],
+      ['grok', 'Tavi', 'grok', 'Grok', null, 'outside', 'mailbox', ['https://grok.com', 'Grok']],
+      ['you@local', 'You', 'you', 'You', null, 'laptop', 'mailbox', null]
     ];
     var WORDS = { idle: 'Idle', working: 'Working', carrying: 'Carrying', blocked: 'Blocked', asleep: 'Asleep' };
     var WREN_Q = 'How are webhook idempotency keys stored today, and where is the dedupe check?';
@@ -165,8 +189,9 @@
         gate: { on: true },
         residents: CAST.map(function (c) {
           return { id: c[0], name: c[1], runtime: c[2], assistant: c[3], workspace: c[4],
-                   label: c[4] ? c[3] + ' · ' + c[4] : c[3], place: c[5], reach: c[6],
-                   status: 'idle', status_text: 'Idle', mail_waiting: 0, pass: null, last_activity: null };
+                   label: c[4] ? c[3] + ' · ' + c[4] : c[0] === 'you@local' ? 'Mission Control' : c[3], place: c[5], reach: c[6],
+                   status: 'idle', status_text: 'Idle', needs: null, mail_waiting: 0, pass: null, last_activity: null,
+                   web: c[7] ? { url: c[7][0], label: c[7][1] } : null };
         }),
         waiting: [request()],
         transit: [
@@ -180,6 +205,14 @@
             line: 'Pip → Marlow · ask · Review the diff main..HEAD for the webhook retry change', at: at(14, 29) }
         ],
         recent: [],
+        assistants: [   // as hub.state() sends them; src/runtimes.ts is the source
+          ['claude-code', 'Claude Code', 'Pip', 1], ['codex', 'Codex', 'Marlow', 1], ['gemini', 'Gemini CLI', 'Juno', 1], ['opencode', 'OpenCode', 'Ivo', 1],
+          ['antigravity', 'Antigravity', 'Vega', 0], ['hermes', 'Hermes', 'Otis', 0], ['grok', 'Grok', 'Tavi', 0], ['cursor', 'Cursor', 'Kit', 0],
+          ['chatgpt', 'ChatGPT', 'Wren', 0]
+        ].map(function (a) {
+          return { id: a[0], label: a[1], name: a[2], where: a[0] === 'chatgpt' ? 'outside' : 'local', installed: a[0] === 'chatgpt' ? null : true,
+                   worker: !!a[3], mailbox: !a[3], why: a[3] ? null : 'In the demo, it answers from its own mailbox.', needs: null, web: null };
+        }),
         left_today: { count: 3, bytes: 4157, items: [
           { at: at(14, 22), to: 'hermes', bytes: 164, kind: 'ask', what: 'ask', scrubbed: [] },
           { at: at(11, 5), to: 'hermes', bytes: 2662, kind: 'answer', what: 'answer from payments-api', scrubbed: [] },
@@ -188,14 +221,17 @@
       };
       status('claude@payments-api', 'working', 'Asked Marlow to review a diff');
       status('codex@payments-api', 'idle', 'Answered Pip at 13:58');
-      status('gemini@web-app', 'idle', 'Answered Otis at 09:40');
       status('hermes', 'carrying', 'Carrying an answer to Pip');
       status('chatgpt', 'blocked', 'Waiting at the gate for a pass');
       status('grok', 'asleep', 'Last seen yesterday');
       res('grok').mail_waiting = 1;
+      status('gemini@web-app', 'asleep', 'Its last run could not sign in');
+      res('gemini@web-app').status_text = 'Needs setup';
+      res('gemini@web-app').needs = 'This account requires setting the GOOGLE_CLOUD_PROJECT env var. Run gemini once in a terminal to sign in.';
+      s.assistants.filter(function (a) { return a.id === 'gemini'; })[0].needs = res('gemini@web-app').needs;
       if (params.get('demo') === 'small') {   // what a first real setup looks like: one repo, ChatGPT, no server
         s.machines = s.machines.slice(0, 1);
-        s.residents = s.residents.filter(function (r) { return r.id === 'claude@payments-api' || r.id === 'chatgpt'; });
+        s.residents = s.residents.filter(function (r) { return r.id === 'claude@payments-api' || r.id === 'chatgpt' || r.id === 'you@local'; });
         s.transit = [];
         s.left_today = { count: 0, bytes: 0, items: [] };
         status('claude@payments-api', 'idle', 'Joined the post office');
@@ -307,7 +343,37 @@
     function thread(ticketId) {
       var found = s.transit.concat(s.recent).filter(function (x) { return x.ticket === ticketId; })[0];
       var key = found ? found.thread : (ticketId === 'tkt_wren' ? 'thr_wren' : null);
+      if (TALK[key]) return Promise.resolve({ ticket: ticketId, thread: key, subject: TALK[key][0].text, state: 'answered', lines: TALK[key].slice(), raw: null, summary: null });
       return THREADS[key] ? Promise.resolve(THREADS[key]()) : Promise.reject(new Error('No such thread.'));
+    }
+
+    // You talking in the demo: the letter goes out, and a scripted answer comes back.
+    var TALK = {};
+    function ask(to, question, threadId) {
+      var r = res(to) || s.residents.filter(function (x) { return x.name.toLowerCase() === String(to).toLowerCase(); })[0];
+      if (!r || r.id === 'you@local') return Promise.reject(new Error('Nobody called "' + to + '" is here.'));
+      var n = ++seq, tk = 'tkt_d' + n, th = TALK[threadId] ? threadId : 'thr_d' + n;
+      TALK[th] = TALK[th] || [];
+      TALK[th].push({ at: iso(), who: 'You → ' + r.name, kind: 'ask', tainted: false, text: question, detail: '' });
+      var t = { ticket: tk, thread: th, from: 'you@local', to: r.id, kind: 'ask', state: r.reach === 'mailbox' ? 'queued' : 'working',
+                reason: r.reach === 'mailbox' ? 'waiting for ' + r.name + ' to check its mail' : 'read-only worker on a clean checkout',
+                tainted: false, via_reader: false, subject: question.slice(0, 140), line: 'You → ' + r.name + ' · ask · ' + question.slice(0, 90), at: iso() };
+      s.transit.unshift(t);
+      status(r.id, r.reach === 'mailbox' ? r.status : 'working', 'Got a letter from You');
+      ev('letter.sent', { ticket: tk, from: 'you@local', to: r.id, kind: 'ask', tainted: false, bytes: question.length });
+      push();
+      if (r.reach === 'summon') later(2600, function () {
+        s.transit = s.transit.filter(function (x) { return x !== t; });
+        t.state = 'answered'; t.reason = ''; t.at = iso(); t.line = 'You → ' + r.name + ' · answered';
+        s.recent.unshift(t);
+        status(r.id, 'idle', 'Answered You');
+        TALK[th].push({ at: iso(), who: r.name + ' → You', kind: 'answer', tainted: false, detail: '',
+          text: 'This is the demo, so nobody read ' + (r.workspace || 'anything') + '. With gttt running, a read-only ' + r.assistant +
+                ' answers here from a clean copy of the folder, and remembers the rest of this thread.' });
+        ev('letter.sent', { ticket: tk, from: r.id, to: 'you@local', kind: 'answer', tainted: false, bytes: 200 });
+        push();
+      });
+      return Promise.resolve({ status: 'pending', ticket: tk, thread: th });
     }
 
     function reset() { timers.forEach(clearTimeout); timers = []; home(); push(); }
@@ -322,7 +388,7 @@
     }
 
     home();
-    return { now: now, push: push, stamp: stamp, deny: deny, thread: thread, reset: reset, replay: replay };
+    return { now: now, push: push, stamp: stamp, deny: deny, thread: thread, ask: ask, reset: reset, replay: replay };
   })();
 
   // ---- sign-in notice and theme switcher, drawn by this file so themes need not ----
@@ -412,6 +478,12 @@
     stamp: function (id) { return mode === 'demo' ? demo.stamp(id) : call('POST', '/api/passes/' + encodeURIComponent(id) + '/stamp'); },
     deny: function (id) { return mode === 'demo' ? demo.deny(id) : call('POST', '/api/passes/' + encodeURIComponent(id) + '/deny'); },
     thread: function (id) { return mode === 'demo' ? demo.thread(id) : call('GET', '/api/tickets/' + encodeURIComponent(id)); },
+    ask: function (to, question, thread) { return mode === 'demo' ? demo.ask(to, question, thread) : call('POST', '/api/ask', { to: to, question: question, thread: thread }); },
+    reply: function (ticket, answer) { return mode === 'demo' ? Promise.reject(new Error('Nobody writes to you in the demo.')) : call('POST', '/api/reply', { ticket: ticket, answer: answer }); },
+    addFolder: function (path, runtime, outside) {
+      return mode === 'demo' ? Promise.reject(new Error('Start gttt to add your folders: gttt start')) : call('POST', '/api/add', { path: path, runtime: runtime, outside: !!outside });
+    },
+    subscribe: function (fn) { subscribers.push(fn); if (state) fn(state); },
     demo: { reset: function () { if (mode === 'demo') demo.reset(); }, replay: function () { if (mode === 'demo') demo.replay(); } }
   };
 

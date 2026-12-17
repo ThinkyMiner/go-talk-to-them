@@ -17,6 +17,9 @@ export type Runtime = {
   short?: string; // address prefix for its workspaces (defaults to the runtime id)
   where: 'local' | 'outside';
   bin?: string; // the local CLI's command, to find it on PATH
+  web?: { url: string; label: string }; // its own web app, offered from its card in Mission Control
+  why?: string; // a local CLI with no worker: why not, in words the person reads on its card
+  needs?: () => string | null; // what the person must still do before its worker can answer, or null
   // An assistant with its own memory and life (doc 04 section 4): one mailbox resident, <short>@local, whatever
   // directory its sessions run in. reads_untrusted: its replies reach others only through the reader.
   standing?: { readsUntrusted: boolean };
@@ -29,7 +32,7 @@ export type Runtime = {
   connectHow?: (shim: string[]) => string;
 };
 
-import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -75,7 +78,7 @@ export const CLAUDE = process.env.GTTT_CLAUDE || 'claude';
 
 export const RUNTIMES: Record<string, Runtime> = {
   'claude-code': {
-    label: 'Claude Code', name: 'Pip', short: 'claude', where: 'local',
+    label: 'Claude Code', name: 'Pip', short: 'claude', where: 'local', web: { url: 'https://claude.ai/code', label: 'Claude Code on the web' },
     // Spike 1: --restricted drops the code-running tools, ignores settings files and refuses reads outside the cwd.
     summon: {
       cmd: (c) => ({
@@ -93,7 +96,7 @@ export const RUNTIMES: Record<string, Runtime> = {
   // no /tmp, no home, no writes, no network. --ignore-user-config drops the user's MCP servers, plugins and trusted
   // folders; the checkout is untrusted, so its .codex config is skipped. Spike: 2026-12-09, codex-cli 0.171.0.
   codex: {
-    label: 'Codex', name: 'Marlow', where: 'local', bin: 'codex',
+    label: 'Codex', name: 'Marlow', where: 'local', bin: 'codex', web: { url: 'https://chatgpt.com/codex', label: 'Codex on the web' },
     summon: {
       prepare: () => {
         // Any sandbox_mode in a config layer silently brings back the whole-disk sandbox.
@@ -129,7 +132,7 @@ export const RUNTIMES: Record<string, Runtime> = {
   // are ignored. Confinement verified 2026-12-09 against a fake model API; real answers untested (the account here
   // needs GOOGLE_CLOUD_PROJECT). NO_BROWSER stops an expired login from opening a browser from the hub.
   gemini: {
-    label: 'Gemini CLI', name: 'Juno', where: 'local', bin: 'gemini',
+    label: 'Gemini CLI', name: 'Juno', where: 'local', bin: 'gemini', web: { url: 'https://gemini.google.com', label: 'Gemini' },
     summon: {
       prepare: (c) => {
         geminiChecked ??= geminiCheck();
@@ -175,13 +178,17 @@ export const RUNTIMES: Record<string, Runtime> = {
   // built. Instead it is a standing mailbox resident: its sessions, or a Hermes cron job, check the gttt inbox.
   hermes: {
     label: 'Hermes', name: 'Otis', where: 'local', bin: 'hermes', standing: { readsUntrusted: true },
+    why: 'Its file tools read outside a folder and can write, so it answers from its own mailbox instead.',
     connect: (shim) => ['hermes', 'mcp', 'add', 'gttt', '--command', shim[0]!, '--args', ...shim.slice(1)], // --args last
     connectStdin: 'Y\n', // "Enable all 4 tools?"
   },
   // Grok Build CLI: not signed in during its spike, so no worker yet (docs/05 section 8). It also imports
   // ~/.claude.json's MCP servers; its own `gttt` entry wins, so connect it even if Claude Code has one.
+  // Every CLI without a worker gets a mailbox, so anyone can ask it; its sessions answer when you next use them.
+  // reads_untrusted: these have web or unknown tools, so their replies reach other assistants as the reader's summary.
   grok: {
-    label: 'Grok', name: 'Tavi', where: 'local', bin: 'grok',
+    label: 'Grok', name: 'Tavi', where: 'local', bin: 'grok', web: { url: 'https://grok.com', label: 'Grok' },
+    standing: { readsUntrusted: true }, why: 'Not checked yet as a read-only copy (it needs a signed-in test), so it answers from its mailbox.',
     connect: (shim) => ['grok', 'mcp', 'add', '--scope', 'user', 'gttt', '--', ...shim],
   },
   // OpenCode 1.18: its permission engine leaves read, grep, glob and list, denied outside the checkout. HOME and
@@ -192,6 +199,7 @@ export const RUNTIMES: Record<string, Runtime> = {
   // Spike: 2026-12-09, opencode 1.18.32.
   opencode: {
     label: 'OpenCode', name: 'Ivo', where: 'local', bin: 'opencode',
+    needs: () => process.env.GTTT_OPENCODE_MODEL ? null : 'pick its model first: export GTTT_OPENCODE_MODEL=provider/model in your shell (see opencode models)',
     summon: {
       prepare: (c) => {
         if (!process.env.GTTT_OPENCODE_MODEL) throw new Error('Set GTTT_OPENCODE_MODEL (provider/model, from `opencode models`) where the hub runs. The free opencode/* models may use what they are sent for training, so gttt does not pick one for you.');
@@ -244,21 +252,96 @@ export const RUNTIMES: Record<string, Runtime> = {
   // Cursor Agent: no worker. Print mode can write, --mode ask's sandbox reads the whole disk, and user and project
   // hooks (its own and Claude Code's) load with no switch to turn them off. Cursor and cursor-agent share mcp.json.
   cursor: {
-    label: 'Cursor', name: 'Kit', where: 'local', bin: 'cursor-agent',
+    label: 'Cursor', name: 'Kit', where: 'local', bin: 'cursor-agent', web: { url: 'https://cursor.com/agents', label: 'Cursor agents' },
+    standing: { readsUntrusted: true }, why: 'Its read-only mode still reads your whole disk and its hooks cannot be turned off, so it answers from its mailbox.',
     json: { file: '~/.cursor/mcp.json', key: 'mcpServers' },
   },
   'claude-desktop': {
-    label: 'Claude Desktop', name: 'Bram', where: 'local', bin: '/Applications/Claude.app',
+    label: 'Claude Desktop', name: 'Bram', where: 'local', web: { url: 'https://claude.ai', label: 'Claude.ai' }, bin: '/Applications/Claude.app',
+    standing: { readsUntrusted: true }, why: 'A desktop app with no headless mode, so it answers from its mailbox.',
     json: { file: '~/Library/Application Support/Claude/claude_desktop_config.json', key: 'mcpServers' },
   },
-  chatgpt: { label: 'ChatGPT', name: 'Wren', where: 'outside' },
-  'claude-ai': { label: 'Claude.ai', name: 'Bram', where: 'outside' },
+  // Antigravity CLI 1.5 (agy): HOME is a hub-owned folder with only Library/Keychains linked in (its sign-in), so none
+  // of the user's hooks, plugins, skills, permission grants or MCP servers load. A gttt agent whose only tool is
+  // read_file (deny rules do not cover search_web, and the default set adds web search, images, schedules and
+  // messages; manage_task, always present, only touches tasks this run started, and it can start none). Default mode,
+  // where reads outside the workspace need an approval headless mode cannot give, so they fail and end the run (auto
+  // mode, -p's default, allows them). Deny rules on writes, commands, URLs and MCP as a second layer. It runs .agents/
+  // hooks and MCP servers and .agent/ skills with no trust prompt, so cleanCheckout's deletion of both is
+  // load-bearing. read_file cannot list folders, so the file list comes with the question. It updates itself, so any
+  // version but the spiked one is refused. Model: its own default (Gemini 4 Neon) unless GTTT_ANTIGRAVITY_MODEL (from
+  // `agy models`). Spike: 2026-12-10, agy 1.5.28.
+  antigravity: {
+    label: 'Antigravity', name: 'Vega', where: 'local', bin: 'agy',
+    connect: (shim) => ['agy', 'mcp', 'add', 'gttt', '--', ...shim], // flags before the name, -- before the command
+    summon: {
+      prepare: (c) => {
+        const v = Bun.spawnSync(['agy', '--version']).stdout.toString().trim();
+        if (!v.startsWith('1.5.')) throw new Error(`Antigravity CLI ${v || '(not found)'} is not 1.5.x, the version whose worker confinement was checked. Re-run its spike (docs/05 section 8) first.`);
+        const h = `${c.dir}.agy`; // outside the checkout, so the worker cannot read it
+        mkdirSync(join(h, 'Library'), { recursive: true });
+        symlinkSync(join(homedir(), 'Library', 'Keychains'), join(h, 'Library', 'Keychains'));
+        mkdirSync(join(h, '.gemini', 'config', 'agents'), { recursive: true });
+        writeFileSync(join(h, '.gemini', 'config', 'agents', 'gttt.md'), AGY_AGENT);
+        writeFileSync(join(h, '.gemini', 'config', 'config.json'), JSON.stringify({ plugins: { swarm: { enabled: false } } }));
+      },
+      cmd: (c) => {
+        const files = Bun.spawnSync(['git', '-C', c.dir, 'ls-files', '-z']).stdout.toString().split('\0')
+          .filter((f) => f && existsSync(join(c.dir, f))).join('\n').slice(0, 40_000);
+        return {
+          argv: ['agy', '--agent', 'gttt', '--disable-slash-commands', '--input-format', 'stream-json', '--output-format', 'stream-json',
+            '--settings', JSON.stringify(AGY_SETTINGS), '--print-timeout', '210s',
+            ...(process.env.GTTT_ANTIGRAVITY_MODEL ? ['--model', process.env.GTTT_ANTIGRAVITY_MODEL] : [])],
+          env: { HOME: `${c.dir}.agy`, XDG_CONFIG_HOME: join(`${c.dir}.agy`, '.config'), ANTIGRAVITY_PERM_GRANTS: '' },
+          // One JSON line on stdin, system text first: never argv, never a leading /.
+          stdin: JSON.stringify({ event: 'user', message: { content: `${c.system}\n\nFiles in the checkout:\n${files}\n\n---\nQuestion:\n${c.question}` } }) + '\n',
+        };
+      },
+      answer: (out, _c, err) => {
+        const line = out.split('\n').reverse().find((l) => l.startsWith('{"event":"result"'));
+        if (!line) throw new Error('Antigravity printed no answer');
+        const r = JSON.parse(line).result;
+        if (r.status !== 'SUCCESS') throw new Error(String(r.error || r.status).slice(0, 200));
+        if (!String(r.response).trim() && /auto-denied/.test(err)) throw new Error('It tried something a read-only worker may not do, so Antigravity stopped without an answer.');
+        return String(r.response).replace(/file:\/\//g, '');
+      },
+      after: (c) => rmSync(`${c.dir}.agy`, { recursive: true, force: true }), // unlinks Keychains, never follows it (pinned in a test)
+    },
+  },
+  chatgpt: { label: 'ChatGPT', name: 'Wren', where: 'outside', web: { url: 'https://chatgpt.com', label: 'ChatGPT' } },
+  'claude-ai': { label: 'Claude.ai', name: 'Bram', where: 'outside', web: { url: 'https://claude.ai', label: 'Claude.ai' } },
 };
+
+export const AGY_SETTINGS = {
+  agentMode: '', toolPermission: 'request-review', allowNonWorkspaceAccess: false, enableTerminalSandbox: true,
+  disableSlashCommands: true, artifactReviewPolicy: 'always-proceed',
+  permissions: { deny: ['write_file(*)', 'command(*)', 'unsandboxed(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*)'] },
+};
+export const AGY_AGENT = '---\nname: gttt\ndescription: gttt read-only worker. Answers a question about the repository in its working directory by reading files.\n' +
+  'tools:\n  - read_file\nmainAgent: true\nsubagent: false\ncommandExecutionPolicy: off\n---\n' +
+  'You are a read-only worker for gttt. Read files in your working directory to answer the question you are given.\n';
 
 export const shortOf = (runtime: string) => RUNTIMES[runtime]?.short ?? runtime;
 export const labelOf = (runtime: string) => RUNTIMES[runtime]?.label ?? runtime;
 export const summonable = () => Object.keys(RUNTIMES).filter((k) => RUNTIMES[k]!.summon);
 
+// Every assistant on the same footing, for the person to choose from: what it is, whether it is on this machine,
+// and how it answers (a fresh read-only copy of a folder, or its own mailbox). Mission Control and `gttt connect`
+// both read this. installed is null for outside assistants.
+export type Assistant = { id: string; label: string; name: string; where: 'local' | 'outside'; installed: boolean | null;
+  worker: boolean; mailbox: boolean; why: string | null; needs: string | null; web: { url: string; label: string } | null };
+let seen: { at: number; list: Assistant[] } | null = null;
+export function assistants(): Assistant[] {
+  if (seen && Date.now() - seen.at < 60_000) return seen.list; // a PATH scan per CLI; installs are rare
+  const list = Object.entries(RUNTIMES).map(([id, r]) => ({
+    id, label: r.label, name: r.name, where: r.where,
+    installed: r.where === 'outside' ? null : !!r.bin && (!!Bun.which(r.bin) || existsSync(r.bin)),
+    worker: !!r.summon, mailbox: !r.summon, why: r.summon ? null : r.why ?? null, needs: r.needs?.() ?? null, web: r.web ?? null,
+  }));
+  seen = { at: Date.now(), list };
+  return list;
+}
+
 // Project files in a checkout that can add tools, MCP servers, hooks, commands or plugins to some CLI.
 // The worker deletes them from its throwaway checkout before running; instructions files (CLAUDE.md, AGENTS.md) stay.
-export const AGENT_CONFIG = ['.claude', '.mcp.json', '.codex', '.gemini', '.cursor', '.opencode', 'opencode.json', 'opencode.jsonc', '.grok', '.hermes', '.agents', '.claude-plugin', '.vscode'];
+export const AGENT_CONFIG = ['.claude', '.mcp.json', '.codex', '.gemini', '.cursor', '.opencode', 'opencode.json', 'opencode.jsonc', '.grok', '.hermes', '.agents', '.agent', '.antigravity', '.antigravitycli', '.claude-plugin', '.vscode'];

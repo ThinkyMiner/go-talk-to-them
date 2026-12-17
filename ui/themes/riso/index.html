@@ -450,6 +450,7 @@ dialog::backdrop{background:rgba(233,226,208,.28)}
 <div class="vh" aria-live="polite" id="live"></div>
 
 <script src="../../live.js"></script>
+<script src="../../talk.js"></script>
 <script>
 (()=>{'use strict';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -681,7 +682,8 @@ function mkStamp(r,col,row,i){
  const artSvg=svg('<g class="fig"></g>'+BOOM,'0 -16 200 246');
  const s={el:h('article',{class:'stamp',tabindex:'0',style:`grid-column:${col};grid-row:${row};order:${i}`}),fig:artSvg.querySelector('.fig'),
   nm:h('b',{class:'nm'}),cs:h('span',{class:'cs'}),who:h('span',{class:'who'}),note:h('span',{class:'note'}),mark:h('div',{class:'mark'}),card:h('div',{class:'card',role:'tooltip'}),key:'',mk:'',chip:''};
- s.el.append(h('div',{class:'art'},artSvg),h('div',{class:'cap'},s.nm,s.cs,s.who,s.note),s.mark,s.card);return s}
+ s.el.append(h('div',{class:'art'},artSvg),h('div',{class:'cap'},s.nm,s.cs,s.who,s.note),s.mark,s.card);
+ s.el.addEventListener('click',()=>GTTT.card&&GTTT.card(r.id,s.el));s.el.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&GTTT.card){e.preventDefault();GTTT.card(r.id,s.el)}});return s}
 function labelStamp(b,col,row){
  const off=b.m&&!b.m.awake,n=b.res.length;
  const cap=b.p==='laptop'?['Laptop',b.m?b.m.name+' · '+(off?'asleep':'awake'):'not reporting','the hub sorts here']:

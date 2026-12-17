@@ -258,6 +258,7 @@ div.row:hover{background:none}
 <div class="dlg sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT" tabindex="-1" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="../../live.js"></script>
+<script src="../../talk.js"></script>
 <script>
 // ---------- sprites: hand-authored pixel maps, one shared body, six heads ----------
 // Light comes from the top-left: F/C = lit, f/c = mid, g/d = shade. One outline ink.
@@ -992,6 +993,7 @@ function showCard(elm) {
 const hideCard = () => { hc.hidden = true; };
 ['mouseover', 'focusin'].forEach(ev => document.addEventListener(ev, e => { const c = e.target.closest && e.target.closest('.chip[data-id]'); if (c) showCard(c); }));
 ['mouseout', 'focusout'].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest('.chip[data-id]')) hideCard(); }));
+document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('.chip[data-id]'); if (c && GTTT.card) { hideCard(); GTTT.card(c.dataset.id, c); } });
 sceneEl.addEventListener('mousemove', e => { // the sprite itself is a hover target too
   if (e.target !== cv) return;
   const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / S, y = (e.clientY - b.top) / S;

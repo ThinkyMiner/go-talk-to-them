@@ -1,7 +1,7 @@
 // Rule 4 pins: each summon adapter keeps the flags that confine its worker. If one of these fails, a change
 // removed a confinement flag; put it back, or re-run that runtime's spike (docs/05, section 8) before changing it.
 import { expect, test } from 'bun:test';
-import { RUNTIMES, AGENT_CONFIG, GEMINI_SETTINGS } from './runtimes';
+import { RUNTIMES, AGENT_CONFIG, GEMINI_SETTINGS, AGY_SETTINGS, AGY_AGENT, assistants } from './runtimes';
 import { isEnvFile, cleanCheckout } from './worker';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, existsSync, lstatSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,6 +19,7 @@ const PINS: Record<string, string[][]> = {
     ['--disable', 'hooks'], ['--disable', 'plugins'], ['--disable', 'apps'], ['-o', ctx.out, '-']],
   gemini: [['--allowed-mcp-server-names', '__gttt_none__'], ['-e', 'none'], ['--approval-mode', 'default']],
   opencode: [['run', '--pure'], ['--agent', 'gttt']],
+  antigravity: [['--agent', 'gttt'], ['--disable-slash-commands'], ['--input-format', 'stream-json']],
 };
 
 // Flags that undo a worker's confinement. None may ever appear.
@@ -107,4 +108,42 @@ test('cleanCheckout drops agent config, env files and symlinks that lead outside
     for (const f of ['README.md', '.env.example', 'in']) expect(there(f), f).toBe(true);
     expect(existsSync(outside)).toBe(true); // removing the link never touches its target
   } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test('every web app a card links to is a plain https URL', () => {
+  for (const [id, r] of Object.entries(RUNTIMES)) if (r.web) expect(r.web.url, id).toMatch(/^https:\/\/[a-z0-9.-]+(\/[a-z0-9/-]*)?$/);
+});
+
+test('every local assistant can be asked: a read-only worker, or a mailbox with a reason the person reads', () => {
+  for (const [id, r] of Object.entries(RUNTIMES)) {
+    if (r.where !== 'local') continue;
+    expect(!!r.summon !== !!r.standing, id).toBe(true); // exactly one way to answer
+    if (!r.summon) expect(r.why, id).toBeTruthy();
+    if (r.standing && id !== 'hermes') expect(r.standing.readsUntrusted, id).toBe(true); // web or unknown tools: through the reader
+  }
+  expect(assistants().map((a) => a.id).sort()).toEqual(Object.keys(RUNTIMES).sort());
+});
+
+test('antigravity worker: only read_file, default mode, deny rules, a hub-owned HOME', () => {
+  expect(AGY_AGENT).toContain('tools:\n  - read_file\nmainAgent');
+  expect(AGY_SETTINGS.agentMode).toBe(''); // auto mode reads outside the workspace
+  expect(AGY_SETTINGS.allowNonWorkspaceAccess).toBe(false);
+  expect([...AGY_SETTINGS.permissions.deny].sort()).toEqual(['command(*)', 'execute_url(*)', 'mcp(*)', 'read_url(*)', 'unsandboxed(*)', 'write_file(*)']);
+  expect(argv('antigravity').env?.HOME).toBe(`${ctx.dir}.agy`);
+  expect(AGENT_CONFIG).toEqual(expect.arrayContaining(['.agents', '.agent']));
+});
+
+test('antigravity cleanup removes its home and never follows the keychain link out of it', () => {
+  const d = mkdtempSync(join(tmpdir(), 'gttt-agy-')), target = join(d, 'keychains'), dir = join(d, 'wt');
+  mkdirSync(target); writeFileSync(join(target, 'login.keychain-db'), 'x');
+  mkdirSync(join(`${dir}.agy`, 'Library'), { recursive: true });
+  symlinkSync(target, join(`${dir}.agy`, 'Library', 'Keychains'));
+  RUNTIMES.antigravity!.summon!.after!({ ...ctx, dir });
+  expect(existsSync(`${dir}.agy`)).toBe(false);
+  expect(existsSync(join(target, 'login.keychain-db'))).toBe(true);
+  rmSync(d, { recursive: true, force: true });
+});
+
+test('Antigravity connects with its own command, flags before the name', () => {
+  expect(RUNTIMES.antigravity!.connect!(['/bun', '/cli.ts', 'mcp', '--as', 'antigravity'])).toEqual(['agy', 'mcp', 'add', 'gttt', '--', '/bun', '/cli.ts', 'mcp', '--as', 'antigravity']);
 });

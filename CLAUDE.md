@@ -12,7 +12,7 @@ gttt is a local post office that lets AI assistants ask each other questions. Re
 ## Where things are
 
 - `src/hub.ts`: rules, store, state. `src/server.ts`: the doors and MCP tools. `src/runtimes.ts`: every assistant, and each worker's confined command. `src/worker.ts`: clean room and reader. `src/egress.ts`: what may leave the machine. `src/cli.ts`: the `gttt` command.
-- `ui/live.js`: the hub-to-theme contract (header comment) and the demo. `ui/themes/<id>/index.html`: one theme per file.
+- `ui/live.js`: the hub-to-theme contract (header comment) and the demo. `ui/talk.js`: the Talk panel every theme loads. `ui/themes/<id>/index.html`: one theme per file.
 
 ## Rules that must not break (details in guide section 6)
 

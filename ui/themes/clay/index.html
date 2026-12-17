@@ -324,6 +324,7 @@ body.rm *,body.rm *::before,body.rm *::after{animation:none!important;transition
 <aside class="drawer" id="drawer" role="dialog" aria-labelledby="tx-t" tabindex="-1"></aside>
 
 <script src="../../live.js"></script>
+<script src="../../talk.js"></script>
 <script>
 /* ---------- clay: a small CPU sphere-tracer that renders each pose once into a sprite ---------- */
 const Clay = (() => {
@@ -789,7 +790,7 @@ function makeTile(id, kind, i) {
   { const sp = propSprite('mailbox', 2), c = t.mb.getContext('2d'); t.mb.width = sp.w; t.mb.height = sp.h; c.drawImage(sp.s, 0, 0); c.drawImage(sp.c, 0, 0); Object.assign(t.mb.style, { width: sp.w / 2 + 'px', height: sp.h / 2 + 'px', left: 'calc(50% + 27px)' }); }
   t.el.addEventListener('mouseenter', () => card(t)); t.el.addEventListener('mouseleave', () => card(sel ? T.get(sel) : null));
   t.el.addEventListener('focus', () => card(t)); t.el.addEventListener('blur', () => card(null));
-  t.el.addEventListener('click', () => { const w = S0 && S0.waiting.find(x => x.holder === id); if (w) openPass(w.pass); });
+  t.el.addEventListener('click', () => { const w = S0 && S0.waiting.find(x => x.holder === id); if (w) openPass(w.pass); else if (GTTT.card) GTTT.card(id, t.el); });
   grid.insertBefore(t.el, routesSvg);
   return t;
 }

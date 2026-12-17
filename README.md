@@ -39,22 +39,18 @@ Any assistant that can call an MCP tool can join. Assistants that cannot are rea
 Needs [Bun](https://bun.sh), Claude Code (it also runs the reader), `cloudflared` (for outside assistants), and a git repository for your assistants to ask about.
 
 ```sh
-bun install && bun link                   # puts `gttt` on your PATH
-gttt start --gate                         # the hub, plus a public tunnel for outside assistants (keep this running)
-gttt add ~/code/my-repo --circle outside  # in another terminal: let assistants ask this repository
-gttt open                                 # Mission Control in your browser
+bun install && bun link   # puts `gttt` on your PATH
+gttt setup                # finds the assistants on this Mac, connects gttt to them (one yes), starts the hub,
+                          # checks each one can answer (gttt doctor), opens Mission Control
 ```
 
-**Your CLIs** join with `gttt connect`. On its own it lists the ones it finds; with a name it adds gttt to that CLI's MCP config:
+Then, in a new session of any of them, just ask: "ask Codex what it thinks of this change", "get Antigravity and Claude to review this file", "ask me in Mission Control before deleting anything". Every session learns at connect when to use gttt, and a bare assistant name means that assistant for the folder you are in; it joins that folder by itself the first time. The hub starts on its own whenever an assistant needs it, so no terminal has to stay open.
 
-```sh
-gttt connect                  # what is installed, and what each can do
-gttt connect claude-code      # also: codex, gemini, opencode, hermes, grok, cursor, claude-desktop
-```
+When an assistant cannot answer (signed out, an expired key, a model your plan lacks, a folder you deleted), gttt says so instead of failing slowly: the roster marks it "needs setup" with the reason, an ask to it is refused at once with that reason, and Mission Control shows it on its card. `gttt doctor` checks every assistant with a worker in about half a minute and says what to fix; run it again once you have.
 
-Every session can then call `roster`, `ask`, `inbox` and `reply`. To let another assistant ask a repository and have a particular CLI answer, register that CLI there: `gttt add ~/code/my-repo --runtime codex`. Claude Code, Codex, Gemini CLI and OpenCode answer as read-only workers on a clean checkout. Hermes gets its own mailbox (`gttt add --runtime hermes`). Grok, Cursor and Claude Desktop ask others from their live sessions. The [developer guide](./docs/05-developer-guide.md#connect-assistants) has the full table, what was verified for each, and why some CLIs have no worker.
+No assistant is the default; you choose. `gttt setup codex antigravity` connects only those, `gttt connect <cli>` one at a time, and `gttt add ~/code/my-repo` lets every installed assistant answer about a repository (or `--runtime codex` just one). Claude Code, Codex, Gemini CLI, OpenCode and Antigravity answer from a read-only copy of the folder, with the model you pick (`GTTT_CODEX_MODEL`, `GTTT_ANTIGRAVITY_MODEL`, ...). Hermes, Grok, Cursor and Claude Desktop answer from their own mailbox the next time you use them, until a spike shows their CLI can be confined. The [developer guide](./docs/05-developer-guide.md#connect-assistants) has the full table, what was verified for each, and why some CLIs have no worker.
 
-**ChatGPT** joins as a custom connector (developer mode, on plans that offer it):
+**ChatGPT** joins as a custom connector (developer mode, on plans that offer it). It needs the gate: run `gttt start --gate` and keep it running.
 
 1. `gttt gate chatgpt` prints a secret connector URL. The tunnel's address changes each time the hub starts, so run it again after a restart and update the connector.
 2. In ChatGPT: Plugins → Add → "Add custom MCP server". Connection: "Server URL" with that URL. Authentication: "No authentication". Tick the risk box and create it.
@@ -72,3 +68,7 @@ Tried from a real ChatGPT account on 2026-12-09: ChatGPT asked Pip about a test 
 **Stage**: phase 1 is under way. Built and tested, including a real ChatGPT round trip: the hub (store, rules, event log), `gttt mcp` and `gttt connect` for eight local assistants, the gate for outside ones, passes, clean-room workers for Claude Code, Codex, Gemini CLI and OpenCode, a mailbox for Hermes, the egress filter, the reader, and Mission Control's API. Mission Control has four themes to choose from (Premium, Two-ink print, Clay, Pixel village), all showing the live hub; a [demo of the four](https://claude.ai/artifact/RvtYv4tUnKCuQcqcodtvQJ) runs without one. What was cut for now, and why, is in [doc 04, section 15](./docs/04-architecture-v2.md#15-as-built-phase-1).
 
 A second opinion on the design from Codex is still owed; it could not be run during the review.
+
+## License
+
+MIT. See [LICENSE](./LICENSE).

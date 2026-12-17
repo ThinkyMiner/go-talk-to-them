@@ -393,6 +393,7 @@ button.row:hover{background:rgba(60,48,32,.055)}
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../../live.js"></script>
+<script src="../../talk.js"></script>
 <script>
 (()=>{
 'use strict';
@@ -527,7 +528,7 @@ function scene(st){
 }
 function makeRig(id){
   const el=h('div','ch');el.innerHTML=RIG_HTML;
-  const hit=bt('hit',null,()=>card(hcardId===id?null:id));
+  const hit=bt('hit',null,()=>{if(GTTT.card){card(null);GTTT.card(id,hit)}else card(hcardId===id?null:id)});
   hit.addEventListener('pointerenter',()=>card(id));hit.addEventListener('pointerleave',()=>card(null));
   hit.addEventListener('focus',()=>card(id));hit.addEventListener('blur',()=>card(null));
   el.prepend(hit);
